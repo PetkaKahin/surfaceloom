@@ -4,8 +4,8 @@
   "language": "Язык / Language",
   "exit": "Выход",
   "main": "Редактор темы",
-  "navigate": "↑ ↓ Выбор    Enter Открыть    Esc Назад",
-  "dismiss": "Enter или Esc — назад",
+  "navigate": "↑ ↓ Выбор    Enter / → Открыть    Esc / ← Назад",
+  "dismiss": "Enter / → или Esc / ← — назад",
   "color": "Введите цвет, например #6699EE",
   "original": "Исходный цвет",
   "cancel": "Отмена",
@@ -39,5 +39,6 @@
   "notification_background": "Фон уведомлений",
   "catalog": "Каталог тем",
   "empty_catalog": "Каталог тем пуст.",
-  "edit_hint": "Enter  Предпросмотр    Esc  Назад"
+  "edit_hint": "Enter / → Предпросмотр    Esc / ← Назад",
+  "navigate_home": "↑ ↓ Выбор    Enter / → Открыть    Esc Выход"
 }

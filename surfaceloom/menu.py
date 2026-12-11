@@ -19,6 +19,10 @@ HOME_ITEMS = (("edit", "◈"), ("catalog", "▦"), ("history", "◷"),
               ("language", "◎"), ("exit", "↪"))
 
 
+CONFIRM_KEYS = ("\n", "\r", curses.KEY_ENTER, curses.KEY_RIGHT)
+BACK_KEYS = ("\x1b", curses.KEY_LEFT)
+
+
 class Menu:
     def __init__(self, screen, translations: i18n.Translations, update: updates.UpdateCheck):
         self.screen = screen
@@ -66,7 +70,7 @@ class Menu:
                                      selected=index == selected, update=index == update_index)
             else:
                 self.view.put(1, 0, items[cursor][1], "selected")
-            self.view.footer(self.text("navigate"))
+            self.view.footer(self.text("navigate_home" if home else "navigate"))
             self.screen.refresh()
             waiting = home and self.update.pending
             if waiting:
@@ -86,9 +90,10 @@ class Menu:
             elif key in (curses.KEY_DOWN, "j"):
                 selected = items[(cursor + 1) % len(items)][0]
                 moved = True
-            elif key in ("\n", "\r", curses.KEY_ENTER):
-                return selected
-            elif key in ("\x1b", "q"):
+            elif key in CONFIRM_KEYS:
+                if not (home and key == curses.KEY_RIGHT and selected == len(options) - 1):
+                    return selected
+            elif key == "\x1b" or (not home and key in BACK_KEYS):
                 return None
 
     def notice(self, *messages):
@@ -102,7 +107,7 @@ class Menu:
                     row += 1
             self.view.footer(self.text("dismiss"))
             self.screen.refresh()
-            if self.screen.get_wch() in ("\n", "\r", curses.KEY_ENTER, "\x1b", "q"):
+            if self.screen.get_wch() in CONFIRM_KEYS + BACK_KEYS:
                 return
 
     def error(self, error):
@@ -137,9 +142,9 @@ class Menu:
             self.view.footer(self.text("edit_hint"))
             self.screen.refresh()
             key = self.screen.get_wch()
-            if key == "\x1b":
+            if key in BACK_KEYS:
                 return
-            if key in ("\n", "\r", curses.KEY_ENTER):
+            if key in CONFIRM_KEYS:
                 if re.fullmatch(r"#[a-fA-F0-9]{6}", color):
                     break
                 invalid = True

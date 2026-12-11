@@ -4,8 +4,8 @@
   "language": "Language / Язык",
   "exit": "Exit",
   "main": "Theme editor",
-  "navigate": "↑ ↓ Move    Enter Select    Esc Back",
-  "dismiss": "Enter or Esc to go back",
+  "navigate": "↑ ↓ Move    Enter / → Select    Esc / ← Back",
+  "dismiss": "Enter / → or Esc / ← to go back",
   "color": "Enter a color like #6699EE",
   "original": "Original color",
   "cancel": "Cancel",
@@ -39,5 +39,6 @@
   "notification_background": "Notification background",
   "catalog": "Theme catalog",
   "empty_catalog": "The theme catalog is empty.",
-  "edit_hint": "Enter  Preview    Esc  Back"
+  "edit_hint": "Enter / → Preview    Esc / ← Back",
+  "navigate_home": "↑ ↓ Move    Enter / → Open    Esc Exit"
 }
