@@ -25,7 +25,7 @@ class HyprlandAdapter:
     label: ClassVar[str] = "window_motion"
     fields: ClassVar[tuple[str, ...]] = ()
     appearance_fields: ClassVar[tuple[str, ...]] = (
-        "window-radius", "window-border-width", "window-open-ms", "window-close-ms", "layer-fade-ms",
+        "window-radius", "window-border-width", "window-acrylic-opacity", "window-open-ms", "window-close-ms", "layer-fade-ms",
     )
     reload_hint: ClassVar[str] = "refresh_hyprland"
     reload_command: ClassVar[tuple[str, ...]] = ("hyprctl", "reload")
@@ -77,9 +77,23 @@ class HyprlandAdapter:
             if field in values:
                 group, option = key.split(".")
                 lines.append(f"hl.config({{ {group} = {{ {option} = {values[field]} }} }})")
+        if "window-acrylic-opacity" in values:
+            opacity = values["window-acrylic-opacity"]
+            lines.extend((
+                'hl.config({ general = { col = { active_border = "rgba(aa98cf99)", inactive_border = "rgba(85818e44)" } } })',
+                'hl.config({ decoration = { blur = { enabled = true, variant = "acrylic", size = 8, passes = 2,',
+                '  ignore_opacity = false, brightness = 0.72, acrylic = { refraction = 10, bulb = 28,',
+                '  clarity = 0.35, aberration = 0.015, tint = "rgba(16151cc8)" } } } })',
+                'hl.window_rule({ name = "surfaceloom-acrylic",',
+                r'  match = { class = [[^(org\.kde\.dolphin|dolphin|com\.mitchellh\.ghostty|org\.omarchy\.surfaceloom)$]] },',
+                f'  opacity = "{opacity:g} override {opacity:g} override 1 override" }})',
+            ))
+
+        if any(field in values for field in ("window-open-ms", "window-close-ms", "layer-fade-ms")):
+            lines.append('hl.curve("surfaceloomEase", { type = "bezier", points = {{0.2, 0.85}, {0.25, 1}} })')
         for field, leaves, style in (
-            ("window-open-ms", ("windowsIn",), "popin 96%"),
-            ("window-close-ms", ("windowsOut",), "popin 96%"),
+            ("window-open-ms", ("windowsIn", "fadeIn"), "popin 82%"),
+            ("window-close-ms", ("windowsOut", "fadeOut"), "popin 88%"),
             ("layer-fade-ms", ("layersIn", "layersOut", "fadeLayersIn", "fadeLayersOut"), None),
         ):
             if field not in values:
@@ -88,8 +102,8 @@ class HyprlandAdapter:
                 duration = values[field]
                 args = f'leaf = "{leaf}", enabled = {str(duration > 0).lower()}'
                 if duration:
-                    args += f', speed = {duration / 100:g}, bezier = "default"'
-                    if style or leaf.startswith("layers"):
+                    args += f', speed = {duration / 100:g}, bezier = "surfaceloomEase"'
+                    if not leaf.startswith("fade") and (style or leaf.startswith("layers")):
                         args += f', style = "{style or "fade"}"'
                 lines.append(f"hl.animation({{ {args} }})")
         lines.append(END)

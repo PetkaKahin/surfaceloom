@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from surfaceloom import catalog, editor
+from surfaceloom import editor
 from surfaceloom.adapters.base import DesktopPaths
 from surfaceloom.adapters.ghostty import GhosttyAdapter
 from surfaceloom.adapters.qtengine import QtEngineAdapter
@@ -34,9 +34,8 @@ class ExpandedPaletteTest(unittest.TestCase):
             config.write_text('config-file = ?"~/.local/state/omarchy/current/theme/ghostty.conf"\n')
             target = GhosttyAdapter.detect(DesktopPaths(home, config.parent.parent))
             self.assertIsNotNone(target)
-            profile, = catalog.themes()
-            preview = editor.plan_theme((target,), profile.colors)
-            self.assertEqual(preview.supported, 5)
+            preview = editor.plan_theme((target,), {"terminal_background": "#121017"})
+            self.assertEqual(preview.supported, 1)
             self.assertIn(b"background = #121017\n", preview.edits[0].after)
             self.assertIn(b"background-opacity = 0.9\npalette = 1=#AA0000\n", preview.edits[0].after)
             self.assertTrue(active.read_text().startswith("background = #112233"))

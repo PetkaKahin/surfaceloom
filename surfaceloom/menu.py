@@ -207,7 +207,8 @@ class Menu:
                 continue
             detail = self.text("theme_supported").format(count=preview.supported, total=len(item.colors) + len(item.appearance))
             options = [(self.text(key), ()) for key in ("apply_theme", "cancel")]
-            if self.choose(item.name, options, preview=(preview.before, preview.after),
+            swatches = (preview.before, preview.after) if preview.before or preview.after else None
+            if self.choose(item.name, options, preview=swatches,
                            detail=detail, show_codes=False) == 0:
                 theme.apply_theme(preview.edits, item.name)
                 targets = ", ".join(self.text(target.label).lower() for target in preview.targets)

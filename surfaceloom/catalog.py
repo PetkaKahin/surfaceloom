@@ -30,5 +30,9 @@ def themes() -> tuple[Theme, ...]:
                 not isinstance(text, str) or not text.strip() for text in descriptions.values()
             ):
                 raise ValueError(f"Invalid descriptions in {resource.name}")
-            entries.append(Theme(name, read_colors(data), descriptions, appearance))
+            if type(data.get("version")) is not int or data["version"] != 1:
+                raise ValueError(f"Unsupported theme version in {resource.name}")
+            if data.keys() == {"version"} and not appearance:
+                raise ValueError(f"No settings in {resource.name}")
+            entries.append(Theme(name, read_colors(data) if data.keys() != {"version"} else {}, descriptions, appearance))
     return tuple(entries)

@@ -1,77 +1,14 @@
 version = 1
 name = "Golden Gate · Violet Black"
 
-[window]
-background = "#1D1926"
-text = "#F1ECFF"
-
-[view]
-background = "#121017"
-alternate = "#211D36"
-text = "#F1ECFF"
-link = "#AB95FA"
-
-[selection]
-background = "#AB95FA"
-text = "#201637"
-
-[button]
-background = "#373054"
-text = "#F1ECFF"
-
-[header]
-background = "#30294A"
-text = "#F1ECFF"
-
-[qt-tooltip]
-background = "#30294A"
-text = "#F1ECFF"
-
-[bar]
-background = "#29213F"
-text = "#F1ECFF"
-
-[popup]
-background = "#382D55"
-text = "#F1ECFF"
-border = "#9A80DA"
-
-[notification]
-background = "#382D55"
-text = "#F1ECFF"
-border = "#9A80DA"
-
-[menu]
-background = "#382D55"
-text = "#F1ECFF"
-border = "#9A80DA"
-selected-background = "#9A80DA"
-selected-text = "#F1ECFF"
-
-[desktop-tooltip]
-background = "#29213F"
-text = "#F1ECFF"
-border = "#9A80DA"
-
-[terminal]
-background = "#121017"
-text = "#F1ECFF"
-cursor = "#9A80DA"
-selection-background = "#9A80DA"
-selection-text = "#201637"
-
 [appearance]
-control-padding-x = 12
-control-padding-y = 7
-popup-padding = 16
-panel-opacity = 0.82
-popup-opacity = 0.90
 window-radius = 20
 window-border-width = 1
-window-open-ms = 170
-window-close-ms = 120
-layer-fade-ms = 130
+window-acrylic-opacity = 0.87
+window-open-ms = 280
+window-close-ms = 220
+layer-fade-ms = 230
 
 [description]
-en = "Violet-black windows and panels, lilac accents, rounded corners and short open, close and overlay transitions on Hyprland."
-ru = "Фиолетово-чёрные окна и панели, сиреневые акценты, скруглённые углы и короткие переходы окон и слоёв в Hyprland."
+en = "Dark acrylic in Dolphin and Ghostty. Thin lilac window edges and a soft zoom when windows open or close."
+ru = "Тёмное акриловое стекло в Dolphin и Ghostty. Тонкая сиреневая рамка и плавное масштабирование при открытии и закрытии окон."
