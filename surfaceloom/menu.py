@@ -189,14 +189,14 @@ class Menu:
                 return
             selected = choice
             item = themes[choice]
-            preview = editor.plan_theme(adapters.discover(), item.colors)
+            preview = editor.plan_theme(adapters.discover(), item.colors, item.appearance)
             if not preview.supported:
                 self.notice(self.text("no_surfaces"))
                 continue
             if not preview.changed:
                 self.notice(self.text("theme_already").format(name=item.name))
                 continue
-            detail = self.text("theme_supported").format(count=preview.supported, total=len(item.colors))
+            detail = self.text("theme_supported").format(count=preview.supported, total=len(item.colors) + len(item.appearance))
             options = [(self.text(key), ()) for key in ("apply_theme", "cancel")]
             if self.choose(item.name, options, preview=(preview.before, preview.after),
                            detail=detail, show_codes=False) == 0:

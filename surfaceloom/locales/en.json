@@ -48,7 +48,7 @@
   "exit_detail": "Close SurfaceLoom.",
   "update_detail": "Review and install the new version.",
   "apply_theme": "Apply theme",
-  "theme_supported": "Available on this desktop: {count} of {total} theme colors",
+  "theme_supported": "Available on this desktop: {count} of {total} theme settings",
   "theme_applied": "Theme {name} applied.",
   "theme_already": "Theme {name} is already applied.",
   "theme_history": "Applied themes",

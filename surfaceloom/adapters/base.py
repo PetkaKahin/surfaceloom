@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, Protocol, Self
+from typing import ClassVar, Protocol, Self, runtime_checkable
 
 from ..theme import Edit, xdg_home
 
@@ -40,3 +40,13 @@ class Adapter(Protocol):
     def plan(self, field: str, color: str) -> Edit: ...
 
     def plan_colors(self, colors: dict[str, str]) -> Edit: ...
+
+
+
+
+@runtime_checkable
+class AppearanceAdapter(Protocol):
+    @property
+    def appearance_fields(self) -> tuple[str, ...]: ...
+
+    def plan_appearance(self, colors: dict[str, str], values: dict[str, int | float]) -> Edit: ...

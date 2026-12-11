@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Self
 
-from ..profile import COLOR, validate_color
+from ..profile import COLOR, read_appearance, validate_color
 from ..theme import Edit, read_scheme
 from .base import DesktopPaths
 
@@ -27,6 +27,13 @@ KEYS = {
     "desktop_tooltip_background": ("tooltip", "background"),
     "desktop_tooltip_text": ("tooltip", "text"),
     "desktop_tooltip_border": ("tooltip", "border"),
+}
+APPEARANCE_KEYS = {
+    "control-padding-x": ("spacing", "control-padding-x"),
+    "control-padding-y": ("spacing", "control-padding-y"),
+    "popup-padding": ("spacing", "popup-padding"),
+    "panel-opacity": ("bar", "background-alpha"),
+    "popup-opacity": ("popups", "background-alpha"),
 }
 HEADER = re.compile(r"[ \t]*\[([a-zA-Z0-9_-]+)\][ \t]*(?:#[^\r\n]*)?(?:\r?\n)?")
 KEY = re.compile(r"([ \t]*([a-zA-Z0-9_-]+)[ \t]*=[ \t]*)(.*?)(\r?\n)?")
@@ -66,8 +73,7 @@ def _fallback_colors(home: Path):
             for key in KEYS.values()}
 
 
-def _set_color(before: bytes | None, field: str, color: str) -> bytes:
-    section, key = KEYS[field]
+def _set_value(before: bytes | None, section: str, key: str, literal: str) -> bytes:
     text = (before or b"").decode("utf-8")
     newline = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines(keepends=True)
@@ -76,11 +82,11 @@ def _set_color(before: bytes | None, field: str, color: str) -> bytes:
              if (current, assignment[2]) == (section, key)]
     if found:
         for index, assignment, value in found:
-            lines[index] = f'{assignment[1]}"{color}"{value[4]}{assignment[4] or ""}'
+            lines[index] = f'{assignment[1]}{literal}{value[4]}{assignment[4] or ""}'
     else:
         headers = [index for index, line in enumerate(lines)
                    if (match := HEADER.fullmatch(line)) and match[1] == section]
-        line = f'{key} = "{color}"{newline}'
+        line = f'{key} = {literal}{newline}'
         if headers:
             index = headers[-1]
             if not lines[index].endswith("\n"):
@@ -99,6 +105,7 @@ class OmarchyShellAdapter:
 
     label: ClassVar[str] = "desktop_colors"
     fields: ClassVar[tuple[str, ...]] = tuple(KEYS)
+    appearance_fields: ClassVar[tuple[str, ...]] = tuple(APPEARANCE_KEYS)
     reload_hint: ClassVar[str | None] = None
     reload_command: ClassVar[tuple[str, ...] | None] = None
 
@@ -126,6 +133,9 @@ class OmarchyShellAdapter:
         return self.plan_colors({field: color})
 
     def plan_colors(self, colors: dict[str, str]) -> Edit:
+        return self.plan_appearance(colors, {})
+
+    def plan_appearance(self, colors: dict[str, str], values: dict[str, int | float]) -> Edit:
         before = read_scheme(self.path)
         after = before
         for field, color in colors.items():
@@ -133,5 +143,15 @@ class OmarchyShellAdapter:
                 raise ValueError(f"Omarchy Shell does not support {field}")
             validate_color(field, color)
             if self.colors(after, field) != (color.upper(),):
-                after = _set_color(after, field, color)
+                after = _set_value(after, *KEYS[field], f'"{color}"')
+        for field, value in read_appearance(values).items():
+            # Omarchy's shell parser expects a decimal number, including for tiny alpha values.
+            literal = str(value) if type(value) is int else format(value, ".15f").rstrip("0").rstrip(".")
+            current = _values(after).get(APPEARANCE_KEYS[field])
+            try:
+                unchanged = current is not None and float(current) == float(literal)
+            except ValueError:
+                unchanged = False
+            if not unchanged:
+                after = _set_value(after, *APPEARANCE_KEYS[field], literal)
         return Edit(self.path, before, after)

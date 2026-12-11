@@ -59,3 +59,10 @@ text = "#FFF0DC"
 cursor = "#D98F65"
 selection-background = "#D98F65"
 selection-text = "#2C1710"
+
+[appearance]
+control-padding-x = 10
+control-padding-y = 6
+popup-padding = 14
+panel-opacity = 0.94
+popup-opacity = 0.96

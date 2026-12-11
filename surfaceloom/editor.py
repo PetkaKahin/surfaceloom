@@ -4,7 +4,7 @@ import subprocess
 from dataclasses import dataclass
 
 from . import theme
-from .adapters.base import Adapter
+from .adapters.base import Adapter, AppearanceAdapter
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,9 @@ class ThemePreview:
         return any(edit.before != edit.after for edit in self.edits)
 
 
-def plan_theme(adapters: tuple[Adapter, ...], colors: dict[str, str]) -> ThemePreview:
+def plan_theme(adapters: tuple[Adapter, ...], colors: dict[str, str],
+               appearance: dict[str, int | float] | None = None) -> ThemePreview:
+    appearance = appearance or {}
     edits = []
     before = []
     after = []
@@ -47,17 +49,21 @@ def plan_theme(adapters: tuple[Adapter, ...], colors: dict[str, str]) -> ThemePr
     targets = []
     for adapter in adapters:
         settings = {field: colors[field] for field in adapter.fields if field in colors}
-        if not settings:
+        values = {}
+        if isinstance(adapter, AppearanceAdapter):
+            values = {field: appearance[field] for field in adapter.appearance_fields if field in appearance}
+        if not settings and not values:
             continue
-        edit = adapter.plan_colors(settings)
+        edit = adapter.plan_appearance(settings, values) if values else adapter.plan_colors(settings)
         old = [color for field in settings for color in adapter.colors(edit.before, field)]
         new = [color for field in settings for color in adapter.colors(edit.after, field)]
-        if old != new:
+        if old != new or (values and edit.before != edit.after):
             edits.append(edit)
             targets.append(adapter)
         before.extend(old)
         after.extend(new)
         supported.update(settings)
+        supported.update(values)
     return ThemePreview(tuple(edits), tuple(dict.fromkeys(before)), tuple(dict.fromkeys(after)),
                         len(supported), tuple(targets))
 

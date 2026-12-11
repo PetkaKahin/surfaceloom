@@ -80,3 +80,25 @@ def read_colors(data: dict) -> dict[str, str]:
     if not colors:
         raise ValueError("Expected at least one color setting")
     return colors
+
+
+APPEARANCE_FIELDS = {
+    "control-padding-x": (int, 64),
+    "control-padding-y": (int, 64),
+    "popup-padding": (int, 64),
+    "panel-opacity": (float, 1),
+    "popup-opacity": (float, 1),
+}
+
+
+def read_appearance(values: object) -> dict[str, int | float]:
+    if not isinstance(values, dict):
+        raise ValueError("[appearance] must be a table")
+    for field, value in values.items():
+        if field not in APPEARANCE_FIELDS:
+            raise ValueError(f"Unsupported appearance setting: {field}")
+        kind, maximum = APPEARANCE_FIELDS[field]
+        types = (int,) if kind is int else (int, float)
+        if type(value) not in types or not 0 <= value <= maximum:
+            raise ValueError(f"appearance.{field} must be a {kind.__name__} from 0 to {maximum}")
+    return dict(values)

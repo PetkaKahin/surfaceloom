@@ -48,7 +48,7 @@
   "exit_detail": "Закрыть SurfaceLoom.",
   "update_detail": "Посмотри и установи новую версию.",
   "apply_theme": "Применить тему",
-  "theme_supported": "Для этого рабочего стола доступно цветов темы: {count} из {total}",
+  "theme_supported": "Для этого рабочего стола доступно настроек темы: {count} из {total}",
   "theme_applied": "Тема {name} применена.",
   "theme_already": "Тема {name} уже применена.",
   "theme_history": "Применённые темы",
