@@ -1,0 +1,15 @@
+version = 1
+name = "Pine"
+
+[selection]
+background = "#7ED7A5"
+
+[bar]
+background = "#142A24"
+text = "#E5FAEF"
+
+[popup]
+background = "#203B31"
+
+[notification]
+background = "#27463B"

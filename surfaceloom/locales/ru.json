@@ -36,5 +36,7 @@
   "bar_background": "Фон панели рабочего стола",
   "bar_text": "Текст панели рабочего стола",
   "popup_background": "Фон всплывающих меню панели",
-  "notification_background": "Фон уведомлений"
+  "notification_background": "Фон уведомлений",
+  "catalog": "Каталог тем",
+  "empty_catalog": "Каталог тем пуст."
 }

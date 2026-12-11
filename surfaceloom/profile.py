@@ -23,19 +23,30 @@ def validate_color(field: str, color: str) -> None:
 def read_profile(profile: Path) -> tuple[str, str]:
     with profile.open("rb") as stream:
         data = tomllib.load(stream)
-    version = data.pop("version", None)
+    colors = read_colors(data)
+    if len(colors) != 1:
+        raise ValueError("Expected one color setting in this profile")
+    return next(iter(colors.items()))
+
+
+def read_colors(data: dict) -> dict[str, str]:
+    version = data.get("version")
     if type(version) is not int or version != 1:
         raise ValueError("version must be 1")
-    if len(data) != 1:
-        raise ValueError("Expected one color setting in this profile")
-    section, values = next(iter(data.items()))
-    if not isinstance(values, dict) or len(values) != 1:
-        raise ValueError(f"[{section}] must contain one color setting")
-    key, color = next(iter(values.items()))
-    field = PROFILE_FIELDS.get((section, key))
-    if field is None:
-        raise ValueError(f"Unsupported color setting: {section}.{key}")
-    if not isinstance(color, str):
-        raise ValueError(f"{section}.{key} must be a #RRGGBB color")
-    validate_color(f"{section}.{key}", color)
-    return field, color.upper()
+    colors = {}
+    for section, values in data.items():
+        if section == "version":
+            continue
+        if not isinstance(values, dict) or not values:
+            raise ValueError(f"[{section}] must contain a color setting")
+        for key, color in values.items():
+            field = PROFILE_FIELDS.get((section, key))
+            if field is None:
+                raise ValueError(f"Unsupported color setting: {section}.{key}")
+            if not isinstance(color, str):
+                raise ValueError(f"{section}.{key} must be a #RRGGBB color")
+            validate_color(f"{section}.{key}", color)
+            colors[field] = color.upper()
+    if not colors:
+        raise ValueError("Expected at least one color setting")
+    return colors

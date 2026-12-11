@@ -15,4 +15,4 @@ surfaceloom = "surfaceloom.__main__:main"
 include = ["surfaceloom", "surfaceloom.*"]
 
 [tool.setuptools.package-data]
-surfaceloom = ["locales/*.json"]
+surfaceloom = ["locales/*.json", "themes/*.toml"]

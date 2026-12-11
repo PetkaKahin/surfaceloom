@@ -31,7 +31,7 @@ def build_application():
         if revision := checkout_revision(ROOT):
             archive.writestr(REVISION_FILE, revision + "\n")
         package = ROOT / "surfaceloom"
-        sources = [*package.rglob("*.py"), *package.glob("locales/*.json")]
+        sources = [*package.rglob("*.py"), *package.glob("locales/*.json"), *package.glob("themes/*.toml")]
         for source in sorted(sources):
             archive.write(source, source.relative_to(ROOT).as_posix())
     return content.getvalue()

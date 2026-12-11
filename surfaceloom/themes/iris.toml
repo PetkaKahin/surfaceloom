@@ -1,0 +1,15 @@
+version = 1
+name = "Iris"
+
+[selection]
+background = "#A98AF4"
+
+[bar]
+background = "#211B33"
+text = "#F2ECFF"
+
+[popup]
+background = "#302546"
+
+[notification]
+background = "#382C4C"

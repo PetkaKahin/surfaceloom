@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from textwrap import wrap
 
-from . import adapters, editor, i18n, theme, updates
+from . import adapters, catalog, editor, i18n, theme, updates
 from .adapters.base import Adapter
 
 
@@ -164,6 +164,38 @@ class Menu:
             elif isinstance(key, str) and key in "0123456789abcdefABCDEF" and len(color) < 7:
                 color += key.upper()
 
+        self.preview_color(target, field, color, title)
+
+    def theme_catalog(self):
+        themes = catalog.themes()
+        if not themes:
+            self.notice(self.text("empty_catalog"))
+            return
+        selected = 0
+        while True:
+            options = [(item.name, tuple(item.colors.values())[:3]) for item in themes]
+            choice = self.choose(self.text("catalog"), options, selected=selected)
+            if choice is None:
+                return
+            selected = choice
+            item = themes[choice]
+            choices = [(target, field) for target in adapters.discover()
+                       for field in target.fields if field in item.colors]
+            if not choices:
+                self.notice(self.text("no_surfaces"))
+                continue
+
+            field_index = 0
+            while True:
+                fields = [(self.text(field), (item.colors[field],)) for _, field in choices]
+                choice = self.choose(item.name, fields, selected=field_index)
+                if choice is None:
+                    break
+                field_index = choice
+                target, field = choices[choice]
+                self.preview_color(target, field, item.colors[field], self.text(field))
+
+    def preview_color(self, target: Adapter, field: str, color: str, title: str):
         preview = editor.plan_color(target, field, color)
         if not preview.changed:
             self.notice(self.text("already"))
@@ -254,10 +286,10 @@ class Menu:
         return True
 
     def run(self) -> bool:
-        actions = (self.change_color, self.restore, self.change_language)
+        actions = (self.change_color, self.theme_catalog, self.restore, self.change_language)
         selected = 0
         while True:
-            options = [(self.text(key), ()) for key in ("edit", "history", "language", "exit")]
+            options = [(self.text(key), ()) for key in ("edit", "catalog", "history", "language", "exit")]
             choice = self.choose(self.text("main"), options, selected=selected, home=True)
             if choice is None:
                 return False

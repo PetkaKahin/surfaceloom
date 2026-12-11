@@ -1,0 +1,15 @@
+version = 1
+name = "Ember"
+
+[selection]
+background = "#F5AD75"
+
+[bar]
+background = "#312019"
+text = "#FFEFDC"
+
+[popup]
+background = "#452B20"
+
+[notification]
+background = "#513429"
