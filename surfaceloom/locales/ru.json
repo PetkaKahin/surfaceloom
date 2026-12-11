@@ -88,5 +88,7 @@
   "terminal_selection_text": "Выделенный текст в терминале",
   "terminal_colors": "Цвета терминала",
   "refresh_ghostty": "Чтобы обновить Ghostty, нажми Ctrl+Shift+, или открой терминал заново.",
-  "theme_changed_targets": "Обновлены: {targets}."
+  "theme_changed_targets": "Обновлены: {targets}.",
+  "window_motion": "Геометрия и анимации окон",
+  "refresh_hyprland": "Перезагрузи конфигурацию Hyprland, чтобы применить эффекты окон."
 }

@@ -1,0 +1,4 @@
+- [ ] Prototype the Hyprland Lua adapter with Golden Gate · Violet Black on the installed session. Verify config validation, reload and rollback.
+- [ ] Verify native blur against each supported transition and identify which Omarchy menus use a layer versus an internal QML animation.
+- [ ] Map installed KWin animation effects and their settings, including separate Magic Lamp and Wobbly Windows verification.
+- [ ] Add GNOME motion capability detection and scope any extension to tested GNOME Shell releases.

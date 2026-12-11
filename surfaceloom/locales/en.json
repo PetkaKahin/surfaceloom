@@ -88,5 +88,7 @@
   "terminal_selection_text": "Terminal selected text",
   "terminal_colors": "Terminal colors",
   "refresh_ghostty": "To refresh Ghostty, use Ctrl+Shift+, or reopen it.",
-  "theme_changed_targets": "Updated: {targets}."
+  "theme_changed_targets": "Updated: {targets}.",
+  "window_motion": "Window geometry and motion",
+  "refresh_hyprland": "Reload the Hyprland configuration to activate window effects."
 }

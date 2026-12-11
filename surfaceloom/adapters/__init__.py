@@ -5,10 +5,11 @@ from pathlib import Path
 from ..theme import Edit
 from .base import Adapter, DesktopPaths
 from .ghostty import GhosttyAdapter
+from .hyprland import HyprlandAdapter
 from .omarchy import OmarchyShellAdapter
 from .qtengine import QtEngineAdapter
 
-BUILTIN_ADAPTERS: tuple[type[Adapter], ...] = (QtEngineAdapter, OmarchyShellAdapter, GhosttyAdapter)
+BUILTIN_ADAPTERS: tuple[type[Adapter], ...] = (QtEngineAdapter, OmarchyShellAdapter, GhosttyAdapter, HyprlandAdapter)
 
 
 def discover(paths: DesktopPaths | None = None) -> tuple[Adapter, ...]:

@@ -83,6 +83,11 @@ def read_colors(data: dict) -> dict[str, str]:
 
 
 APPEARANCE_FIELDS = {
+    "window-radius": (int, 100),
+    "window-border-width": (int, 16),
+    "window-open-ms": (int, 1000),
+    "window-close-ms": (int, 1000),
+    "layer-fade-ms": (int, 1000),
     "control-padding-x": (int, 64),
     "control-padding-y": (int, 64),
     "popup-padding": (int, 64),

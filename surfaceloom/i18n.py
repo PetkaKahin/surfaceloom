@@ -31,12 +31,15 @@ class Translations:
     def languages(self) -> dict[str, str]:
         return {code: catalog.get("language_name", code) for code, catalog in self.catalogs.items()}
 
-    def text(self, key: str) -> str:
+    def active_language(self) -> str:
         code = self.preference
         if code == "system":
             locale = system_locale()
             code = locale if locale in self.catalogs else locale.partition("_")[0]
-        return self.catalogs.get(code, {}).get(key, self.catalogs["en"][key])
+        return code if code in self.catalogs else "en"
+
+    def text(self, key: str) -> str:
+        return self.catalogs[self.active_language()].get(key, self.catalogs["en"][key])
 
     def select(self, preference: str) -> None:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

@@ -11,6 +11,7 @@ from .profile import read_appearance, read_colors
 class Theme:
     name: str
     colors: dict[str, str]
+    descriptions: dict[str, str] = field(default_factory=dict)
     appearance: dict[str, int | float] = field(default_factory=dict)
 
 
@@ -24,5 +25,10 @@ def themes() -> tuple[Theme, ...]:
             if not isinstance(name, str) or not name.strip():
                 raise ValueError(f"Missing theme name in {resource.name}")
             appearance = read_appearance(data.pop("appearance", {}))
-            entries.append(Theme(name, read_colors(data), appearance))
+            descriptions = data.pop("description", {})
+            if not isinstance(descriptions, dict) or any(
+                not isinstance(text, str) or not text.strip() for text in descriptions.values()
+            ):
+                raise ValueError(f"Invalid descriptions in {resource.name}")
+            entries.append(Theme(name, read_colors(data), descriptions, appearance))
     return tuple(entries)

@@ -48,7 +48,7 @@ class Menu:
                     raise
 
     def choose(self, title, options, *, preview=None, selected=0, home=False, detail=None,
-               show_codes=True):
+               show_codes=True, descriptions=()):
         first = 0
         moved = False
         has_update = False
@@ -81,6 +81,12 @@ class Menu:
                 self.view.put(row, 0, detail, "muted")
                 row += 2
             space = self.view.bottom - row
+            if descriptions and space >= 2:
+                lines = wrap(descriptions[selected], width=self.view.width)
+                lines = lines[:min(3, space - 1)]
+                for offset, line in enumerate(lines, start=self.view.bottom - len(lines)):
+                    self.view.put(offset, 0, line, "muted")
+                space -= len(lines) + (space > len(lines) + 1)
             if home and space >= len(items) + 2:
                 hint = "update_detail" if selected == update_index else f"{HOME_ITEMS[selected][0]}_detail"
                 self.view.put(self.view.bottom - 1, 0, self.text(hint), "muted")
@@ -132,7 +138,7 @@ class Menu:
             self.notice(self.text("error"), detail)
 
     def change_color(self):
-        targets = adapters.discover()
+        targets = tuple(target for target in adapters.discover() if target.fields)
         if not targets:
             self.notice(self.text("no_surfaces"))
             return
@@ -181,10 +187,13 @@ class Menu:
         if not themes:
             self.notice(self.text("empty_catalog"))
             return
+        language = self.translations.active_language()
+        descriptions = tuple(item.descriptions.get(language, item.descriptions.get("en", "")) for item in themes)
         selected = 0
         while True:
             options = [(item.name, tuple(dict.fromkeys(item.colors.values()))) for item in themes]
-            choice = self.choose(self.text("catalog"), options, selected=selected, show_codes=False)
+            choice = self.choose(self.text("catalog"), options, selected=selected, show_codes=False,
+                                 descriptions=descriptions)
             if choice is None:
                 return
             selected = choice
