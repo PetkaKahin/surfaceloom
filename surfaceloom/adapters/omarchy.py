@@ -1,9 +1,13 @@
 """Edit the machine-level overrides read by Omarchy Shell."""
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar, Self
 
-from .theme import Edit, read_scheme
+from ..profile import COLOR, validate_color
+from ..theme import Edit, read_scheme
+from .base import DesktopPaths
 
 # Omarchy Shell reads these files under HOME even with XDG overrides.
 KEYS = {
@@ -15,21 +19,13 @@ KEYS = {
 HEADER = re.compile(r"[ \t]*\[([a-zA-Z0-9_-]+)\][ \t]*(?:#[^\r\n]*)?(?:\r?\n)?")
 KEY = re.compile(r"([ \t]*([a-zA-Z0-9_-]+)[ \t]*=[ \t]*)(.*?)(\r?\n)?")
 VALUE = re.compile(r"""(?:"([^"]+)"|'([^']+)'|([^#]*?))([ \t]*(?:#.*)?)""")
-HEX = re.compile(r"#[a-fA-F0-9]{6}")
 
 
 def theme_path(home: Path) -> Path:
     return home / ".local/state/omarchy/current/theme"
 
 
-def configured_shell(home: Path) -> Path | None:
-    parent = home / ".config/omarchy"
-    if parent.is_dir() and (theme_path(home) / "shell.toml").is_file():
-        return (parent / "shell.toml").resolve()
-    return None
-
-
-def parse_lines(lines):
+def _parse_lines(lines):
     section = None
     for index, line in enumerate(lines):
         if header := HEADER.fullmatch(line):
@@ -40,32 +36,32 @@ def parse_lines(lines):
                 yield section, index, assignment, value
 
 
-def values(content: bytes | None):
+def _values(content: bytes | None):
     return {
         (section, assignment[2]): value[1] or value[2] or value[3]
-        for section, _, assignment, value in parse_lines((content or b"").decode("utf-8").splitlines())
+        for section, _, assignment, value in _parse_lines((content or b"").decode("utf-8").splitlines())
     }
 
 
-def fallback_colors(home: Path):
+def _fallback_colors(home: Path):
     directory = theme_path(home)
-    shell = values((directory / "shell.toml").read_bytes())
+    shell = _values((directory / "shell.toml").read_bytes())
     colors_file = directory / "colors.toml"
-    colors = values(colors_file.read_bytes()) if colors_file.is_file() else {}
+    colors = _values(colors_file.read_bytes()) if colors_file.is_file() else {}
     foreground = colors.get((None, "foreground")) or colors.get((None, "color7")) or "#CACCCC"
     background = colors.get((None, "background")) or colors.get((None, "color0")) or "#101315"
     return {key: shell.get(key) or (foreground if key[1] == "text" else background)
             for key in KEYS.values()}
 
 
-def plan_color(path: Path, field: str, color: str) -> Edit:
+def _plan_color(path: Path, field: str, color: str) -> Edit:
     section, key = KEYS[field]
     before = read_scheme(path)
     text = (before or b"").decode("utf-8")
     newline = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines(keepends=True)
     found = [(index, assignment, value)
-             for current, index, assignment, value in parse_lines(lines)
+             for current, index, assignment, value in _parse_lines(lines)
              if (current, assignment[2]) == (section, key)]
     if found:
         for index, assignment, value in found:
@@ -83,3 +79,39 @@ def plan_color(path: Path, field: str, color: str) -> Edit:
             separator = newline if text.endswith("\n") else newline * 2 if text else ""
             lines.append(f"{separator}[{section}]{newline}{line}")
     return Edit(path, before, "".join(lines).encode("utf-8"))
+
+
+@dataclass(frozen=True)
+class OmarchyShellAdapter:
+    path: Path
+    fallback_colors: dict[tuple[str, str], str]
+
+    label: ClassVar[str] = "desktop_colors"
+    fields: ClassVar[tuple[str, ...]] = tuple(KEYS)
+    reload_hint: ClassVar[str | None] = None
+
+    @classmethod
+    def detect(cls, paths: DesktopPaths) -> Self | None:
+        parent = paths.home / ".config/omarchy"
+        if parent.is_dir() and (theme_path(paths.home) / "shell.toml").is_file():
+            return cls((parent / "shell.toml").resolve(), _fallback_colors(paths.home))
+        return None
+
+    @classmethod
+    def for_snapshot(cls, edit: Edit) -> Self | None:
+        # Without the detected shell, there is no active theme to resolve inherited colors.
+        return None
+
+    def colors(self, content: bytes | None, field: str | None = None) -> tuple[str, ...]:
+        effective = {**self.fallback_colors, **_values(content)}
+        fields = (field,) if field else self.fields
+        return tuple(dict.fromkeys(
+            color.upper() for name in fields
+            if (color := effective[KEYS[name]]) and COLOR.fullmatch(color)
+        ))
+
+    def plan(self, field: str, color: str) -> Edit:
+        if field not in self.fields:
+            raise ValueError(f"Omarchy Shell does not support {field}")
+        validate_color(field, color)
+        return _plan_color(self.path, field, color)

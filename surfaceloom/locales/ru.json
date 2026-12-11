@@ -23,7 +23,6 @@
   "terminal": "Откройте SurfaceLoom в терминале.",
   "error": "Не удалось выполнить действие.",
   "conflict": "Файл темы изменён вне SurfaceLoom. Ваши правки сохранены.",
-  "unavailable": "Конфигурация QtEngine не найдена.",
   "language_name": "Русский",
   "system_language": "Язык системы",
   "update_available": "Доступно обновление",

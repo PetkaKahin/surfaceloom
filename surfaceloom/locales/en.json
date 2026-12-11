@@ -23,7 +23,6 @@
   "terminal": "Open SurfaceLoom in a terminal.",
   "error": "Could not complete the action.",
   "conflict": "The theme file was changed outside SurfaceLoom. Your edits were preserved.",
-  "unavailable": "QtEngine configuration was not found.",
   "language_name": "English",
   "system_language": "System language",
   "update_available": "Update available",

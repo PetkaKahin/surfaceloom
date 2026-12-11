@@ -11,7 +11,8 @@ from datetime import datetime
 from pathlib import Path
 from textwrap import wrap
 
-from . import i18n, palette, theme, updates
+from . import adapters, editor, i18n, theme, updates
+from .adapters.base import Adapter
 
 
 class Menu:
@@ -124,13 +125,11 @@ class Menu:
         detail = str(error)
         if detail.startswith(("Theme file changed", "Unfinished change conflicts")):
             self.notice(self.text("conflict"))
-        elif detail.startswith("QtEngine configuration is unavailable"):
-            self.notice(self.text("unavailable"))
         else:
             self.notice(self.text("error"), detail)
 
     def change_color(self):
-        choices = [(target, field) for target in palette.discover() for field in target.fields]
+        choices = [(target, field) for target in adapters.discover() for field in target.fields]
         if not choices:
             self.notice(self.text("no_surfaces"))
             return
@@ -165,14 +164,13 @@ class Menu:
             elif isinstance(key, str) and key in "0123456789abcdefABCDEF" and len(color) < 7:
                 color += key.upper()
 
-        edit = target.plan(field, color)
-        preview = target.colors(edit.before, field), target.colors(edit.after, field)
-        if preview[0] == preview[1]:
+        preview = editor.plan_color(target, field, color)
+        if not preview.changed:
             self.notice(self.text("already"))
             return
         options = [(self.text(key), ()) for key in ("save", "cancel")]
-        if self.choose(title, options, preview=preview) == 0:
-            theme.apply(edit)
+        if self.choose(title, options, preview=(preview.before, preview.after)) == 0:
+            preview.apply()
             self.saved_notice("applied", target)
 
     def restore(self):
@@ -181,18 +179,18 @@ class Menu:
             self.notice(self.text("empty"))
             return
         paths = {entry["path"] for entry in all_entries}
-        palettes = [target for target in palette.discover() if str(target.path) in paths]
-        if not palettes:
+        targets = [target for target in adapters.discover() if str(target.path) in paths]
+        if not targets:
             self.notice(self.text("empty"))
             return
-        if len(palettes) == 1:
-            active = palettes[0]
+        if len(targets) == 1:
+            active = targets[0]
         else:
-            options = [(self.text(target.label), ()) for target in palettes]
+            options = [(self.text(target.label), ()) for target in targets]
             choice = self.choose(self.text("history"), options)
             if choice is None:
                 return
-            active = palettes[choice]
+            active = targets[choice]
         entries = [entry for entry in all_entries if entry["path"] == str(active.path)]
         latest = theme.snapshot(entries[-1])
         targets = [(entry, False) for entry in reversed(entries)] + [(entries[0], True)]
@@ -221,11 +219,11 @@ class Menu:
             theme.rollback(target["id"], before=original, preview=preview)
             self.saved_notice("restored", active)
 
-    def saved_notice(self, message: str, target: palette.Palette):
-        if target.fallback is None:
-            self.notice(self.text(message), self.text("refresh"))
-        else:
-            self.notice(self.text(message))
+    def saved_notice(self, message: str, target: Adapter):
+        messages = [self.text(message)]
+        if target.reload_hint:
+            messages.append(self.text(target.reload_hint))
+        self.notice(*messages)
 
     def change_language(self):
         languages = self.translations.languages()

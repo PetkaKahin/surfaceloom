@@ -3,7 +3,8 @@
 import os
 import sys
 
-from . import palette, qtengine, theme
+from . import theme
+from .adapters.base import Adapter
 
 
 def swatches(colors: tuple[str, ...]) -> str:
@@ -16,12 +17,7 @@ def swatches(colors: tuple[str, ...]) -> str:
     return "  ".join(samples) or "—"
 
 
-def color_change(edit: theme.Edit, target: palette.Palette | None = None,
-                 field: str | None = None) -> str:
-    if target is None:
-        before = qtengine.selection_colors(edit.before or b"")
-        after = qtengine.selection_colors(edit.after or b"")
-    else:
-        before = target.colors(edit.before, field)
-        after = target.colors(edit.after, field)
+def color_change(edit: theme.Edit, target: Adapter | None) -> str:
+    before = target.colors(edit.before) if target else ()
+    after = target.colors(edit.after) if target else ()
     return f"{swatches(before)}  →  {swatches(after)}"

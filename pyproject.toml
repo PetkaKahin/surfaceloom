@@ -11,8 +11,8 @@ requires-python = ">=3.11"
 [project.scripts]
 surfaceloom = "surfaceloom.__main__:main"
 
-[tool.setuptools]
-packages = ["surfaceloom"]
+[tool.setuptools.packages.find]
+include = ["surfaceloom", "surfaceloom.*"]
 
 [tool.setuptools.package-data]
 surfaceloom = ["locales/*.json"]

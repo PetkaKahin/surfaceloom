@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from surfaceloom import omarchy, palette, theme
+from surfaceloom import theme
+from surfaceloom.adapters.base import DesktopPaths
+from surfaceloom.adapters.omarchy import OmarchyShellAdapter, theme_path
 
 
 class ShellColorsTest(unittest.TestCase):
@@ -18,18 +20,17 @@ class ShellColorsTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.conf = home / ".config/omarchy/shell.toml"
         self.conf.parent.mkdir(parents=True)
-        layer = omarchy.theme_path(home)
+        layer = theme_path(home)
         layer.mkdir(parents=True)
         (layer / "colors.toml").write_text('foreground = "#FFFFFF"\nbackground = "#101820"\n')
         (layer / "shell.toml").write_text('[bar]\nbackground = "#223344"\n')
-        self.palette = palette.Palette(
-            "desktop_colors", self.conf, tuple(omarchy.KEYS), omarchy.fallback_colors(home)
-        )
+        self.adapter = OmarchyShellAdapter.detect(DesktopPaths(home, home / ".config"))
+        self.assertIsNotNone(self.adapter)
 
     def test_modify_existing_override_without_touching_other_lines(self):
         original = b'# comment\r\n[bar] # panel\r\nbackground=\'#223344\'  # color\r\nbackground-alpha = 0.62\r\n'
         self.conf.write_bytes(original)
-        edit = self.palette.plan("bar_background", "#124578")
+        edit = self.adapter.plan("bar_background", "#124578")
         expected = original.replace(b"'#223344'", b'"#124578"')
         self.assertEqual(edit.after, expected)
         self.assertEqual(self.conf.read_bytes(), original)
@@ -39,8 +40,8 @@ class ShellColorsTest(unittest.TestCase):
         self.assertEqual(self.conf.read_bytes(), original)
 
     def test_create_and_restore_missing_override(self):
-        edit = self.palette.plan("popup_background", "#778899")
-        self.assertEqual(self.palette.colors(edit.before, "popup_background"), ("#101820",))
+        edit = self.adapter.plan("popup_background", "#778899")
+        self.assertEqual(self.adapter.colors(edit.before, "popup_background"), ("#101820",))
         self.assertFalse(self.conf.exists())
         theme.apply(edit)
         self.assertEqual(self.conf.read_text(), '[popups]\nbackground = "#778899"\n')
@@ -55,7 +56,7 @@ class ShellColorsTest(unittest.TestCase):
         self.assertEqual(self.conf.read_bytes(), edit.after)
 
     def test_recover_after_creating_override_and_interrupted_commit(self):
-        edit = self.palette.plan("bar_text", "#123456")
+        edit = self.adapter.plan("bar_text", "#123456")
         original_replace = theme.replace_scheme
 
         def interrupt_after_write(*args):

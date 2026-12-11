@@ -10,8 +10,8 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from . import menu, palette, qtengine, theme
-from .presentation import color_change
+from . import adapters, editor, menu, profile, theme
+from .presentation import color_change, swatches
 
 
 def launch_menu() -> int:
@@ -51,36 +51,26 @@ def main() -> int:
             entries = theme.history()
             if not entries:
                 print("No saved changes.")
-            targets = {target.path: target for target in palette.discover()}
+            targets = {target.path: target for target in adapters.discover()}
             for entry in reversed(entries):
                 edit = theme.snapshot(entry)
                 timestamp = entry["at"]
                 date = datetime.fromisoformat(timestamp).astimezone().strftime("%Y-%m-%d %H:%M:%S") if timestamp else "Unknown date"
-                print(f"#{entry['id']}  {date}  {entry['action']}  {color_change(edit, targets.get(edit.path))}")
+                target = adapters.for_snapshot(edit, targets)
+                print(f"#{entry['id']}  {date}  {entry['action']}  {color_change(edit, target)}")
             return 0
         if args.command == "rollback":
             edit = theme.rollback(args.version, before=args.before)
-            target = next((target for target in palette.discover() if target.path == edit.path), None)
+            targets = {target.path: target for target in adapters.discover()}
+            target = adapters.for_snapshot(edit, targets)
             print(color_change(edit, target) if edit.before != edit.after else "Already at this version.")
             return 0
 
-        field, color = palette.read_profile(args.profile)
-        if field == "selection_color":
-            path = args.scheme or qtengine.configured_scheme(
-                theme.xdg_home("XDG_CONFIG_HOME", ".config")
-            )
-            target = palette.qt_palette(path)
-        else:
-            if args.scheme is not None:
-                raise ValueError("--scheme is only supported for Qt selection")
-            target = next((item for item in palette.discover() if field in item.fields), None)
-            if target is None:
-                raise ValueError("Omarchy Shell theme is unavailable")
-        edit = target.plan(field, color)
-        changed = target.colors(edit.before, field) != target.colors(edit.after, field)
-        if changed and args.command == "apply":
-            changed = theme.apply(edit)
-        print(color_change(edit, target, field) if changed else "Already applied.")
+        field, color = profile.read_profile(args.profile)
+        target = adapters.for_field(field, scheme=args.scheme)
+        preview = editor.plan_color(target, field, color)
+        changed = preview.apply() if args.command == "apply" else preview.changed
+        print(f"{swatches(preview.before)}  →  {swatches(preview.after)}" if changed else "Already applied.")
     except (OSError, ValueError, sqlite3.Error) as error:
         print(f"surfaceloom: {error}", file=sys.stderr)
         return 1
