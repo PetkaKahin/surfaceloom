@@ -76,11 +76,16 @@ def main() -> int:
                 before = args.version is None or args.before
                 preview = theme.theme_rollback_plan(version, entries, before=before)
                 changed = theme.rollback_theme(version, preview, before=before)
+                if changed:
+                    paths = {edit.path for edit in preview if edit.before != edit.after}
+                    editor.refresh(tuple(target for target in adapters.discover() if target.path in paths))
                 print(f"Restored {selected['theme_name']}." if changed else "Already at this version.")
                 return 0
             edit = theme.rollback(args.version, before=args.before)
             targets = {target.path: target for target in adapters.discover()}
             target = adapters.for_snapshot(edit, targets)
+            if edit.before != edit.after and edit.path in targets:
+                editor.refresh((targets[edit.path],))
             print(color_change(edit, target) if edit.before != edit.after else "Already at this version.")
             return 0
 
@@ -88,6 +93,8 @@ def main() -> int:
         target = adapters.for_field(field, scheme=args.scheme)
         preview = editor.plan_color(target, field, color)
         changed = preview.apply() if args.command == "apply" else preview.changed
+        if changed and args.command == "apply":
+            editor.refresh((target,))
         print(f"{swatches(preview.before)}  →  {swatches(preview.after)}" if changed else "Already applied.")
     except (OSError, ValueError, sqlite3.Error) as error:
         print(f"surfaceloom: {error}", file=sys.stderr)

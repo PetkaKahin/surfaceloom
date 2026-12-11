@@ -1,15 +1,61 @@
 version = 1
 name = "Iris"
 
+[window]
+background = "#25213C"
+text = "#F1ECFF"
+
+[view]
+background = "#18162B"
+alternate = "#211D36"
+text = "#F1ECFF"
+link = "#AB95FA"
+
 [selection]
-background = "#A98AF4"
+background = "#AB95FA"
+text = "#201637"
+
+[button]
+background = "#373054"
+text = "#F1ECFF"
+
+[header]
+background = "#30294A"
+text = "#F1ECFF"
+
+[qt-tooltip]
+background = "#30294A"
+text = "#F1ECFF"
 
 [bar]
-background = "#211B33"
-text = "#F2ECFF"
+background = "#29213F"
+text = "#F1ECFF"
 
 [popup]
-background = "#302546"
+background = "#382D55"
+text = "#F1ECFF"
+border = "#9A80DA"
 
 [notification]
-background = "#382C4C"
+background = "#382D55"
+text = "#F1ECFF"
+border = "#9A80DA"
+
+[menu]
+background = "#382D55"
+text = "#F1ECFF"
+border = "#9A80DA"
+selected-background = "#9A80DA"
+selected-text = "#F1ECFF"
+
+[desktop-tooltip]
+background = "#29213F"
+text = "#F1ECFF"
+border = "#9A80DA"
+
+[terminal]
+background = "#181428"
+text = "#F1ECFF"
+cursor = "#9A80DA"
+selection-background = "#9A80DA"
+selection-text = "#201637"

@@ -15,6 +15,18 @@ KEYS = {
     "bar_text": ("bar", "text"),
     "popup_background": ("popups", "background"),
     "notification_background": ("notifications", "background"),
+    "popup_text": ("popups", "text"),
+    "popup_border": ("popups", "border"),
+    "notification_text": ("notifications", "text"),
+    "notification_border": ("notifications", "border"),
+    "menu_background": ("menu", "background"),
+    "menu_text": ("menu", "text"),
+    "menu_border": ("menu", "border"),
+    "menu_selected_text": ("menu", "selected-text"),
+    "menu_selected_background": ("menu", "selected-background"),
+    "desktop_tooltip_background": ("tooltip", "background"),
+    "desktop_tooltip_text": ("tooltip", "text"),
+    "desktop_tooltip_border": ("tooltip", "border"),
 }
 HEADER = re.compile(r"[ \t]*\[([a-zA-Z0-9_-]+)\][ \t]*(?:#[^\r\n]*)?(?:\r?\n)?")
 KEY = re.compile(r"([ \t]*([a-zA-Z0-9_-]+)[ \t]*=[ \t]*)(.*?)(\r?\n)?")
@@ -88,6 +100,7 @@ class OmarchyShellAdapter:
     label: ClassVar[str] = "desktop_colors"
     fields: ClassVar[tuple[str, ...]] = tuple(KEYS)
     reload_hint: ClassVar[str | None] = None
+    reload_command: ClassVar[tuple[str, ...] | None] = None
 
     @classmethod
     def detect(cls, paths: DesktopPaths) -> Self | None:

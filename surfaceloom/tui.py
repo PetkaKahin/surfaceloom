@@ -79,10 +79,10 @@ class View:
 
     def swatches(self, row: int, column: int, colors: tuple[str, ...], role: str = "",
                  *, show_codes: bool = True) -> None:
-        spacing = 12 if show_codes else 6
+        spacing = 12 if show_codes else 5
         block = 3 if show_codes else 5
         for color in colors:
-            if column + spacing - 1 > self.width:
+            if column + (11 if show_codes else block) > self.width:
                 break
             self.swatch(row, column, color, block, role)
             if show_codes:
@@ -107,7 +107,7 @@ class View:
         role = ("update_selected" if selected else "update") if update else ("selected" if selected else "")
         if role:
             self.put(row, 0, " " * self.width, role)
-        spacing = 12 if show_codes else 6
+        spacing = 12 if show_codes else 5
         colors = colors[:max(0, (self.width - 28) // spacing)]
         swatch_column = self.width - spacing * len(colors)
         marker = "❯" if selected else " "

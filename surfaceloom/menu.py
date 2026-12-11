@@ -132,16 +132,23 @@ class Menu:
             self.notice(self.text("error"), detail)
 
     def change_color(self):
-        choices = [(target, field) for target in adapters.discover() for field in target.fields]
-        if not choices:
+        targets = adapters.discover()
+        if not targets:
             self.notice(self.text("no_surfaces"))
             return
-        options = [(self.text(field), target.colors(theme.read_scheme(target.path), field))
-                   for target, field in choices]
-        choice = self.choose(self.text("edit"), options)
+        if len(targets) > 1:
+            option = self.choose(self.text("edit"), [(self.text(target.label), ()) for target in targets])
+            if option is None:
+                return
+            target = targets[option]
+        else:
+            target = targets[0]
+        content = theme.read_scheme(target.path)
+        options = [(self.text(field), target.colors(content, field)) for field in target.fields]
+        choice = self.choose(self.text(target.label), options)
         if choice is None:
             return
-        target, field = choices[choice]
+        field = target.fields[choice]
         title, current = options[choice]
         color = "#"
         invalid = False
@@ -176,7 +183,7 @@ class Menu:
             return
         selected = 0
         while True:
-            options = [(item.name, tuple(item.colors.values())) for item in themes]
+            options = [(item.name, tuple(dict.fromkeys(item.colors.values()))) for item in themes]
             choice = self.choose(self.text("catalog"), options, selected=selected, show_codes=False)
             if choice is None:
                 return
@@ -194,8 +201,10 @@ class Menu:
             if self.choose(item.name, options, preview=(preview.before, preview.after),
                            detail=detail, show_codes=False) == 0:
                 theme.apply_theme(preview.edits, item.name)
+                targets = ", ".join(self.text(target.label).lower() for target in preview.targets)
                 self.notice(self.text("theme_applied").format(name=item.name),
-                            *(self.text(hint) for hint in preview.reload_hints))
+                            self.text("theme_changed_targets").format(targets=targets),
+                            *(self.text(hint) for hint in editor.refresh(preview.targets)))
 
     def preview_color(self, target: Adapter, field: str, color: str, title: str):
         preview = editor.plan_color(target, field, color)
@@ -274,24 +283,23 @@ class Menu:
             return
         before = []
         after = []
-        hints = set()
+        live_targets = []
         for edit in edits:
             target = adapters.for_snapshot(edit, active)
             if target:
                 before.extend(target.colors(edit.before))
                 after.extend(target.colors(edit.after))
-                if target.reload_hint:
-                    hints.add(target.reload_hint)
+                if edit.before != edit.after and edit.path in active:
+                    live_targets.append(target)
         options = [(self.text(key), ()) for key in ("restore", "cancel")]
         colors = tuple(dict.fromkeys(before)), tuple(dict.fromkeys(after))
         if self.choose(batch["theme_name"], options, preview=colors) == 0:
             theme.rollback_theme(batch["id"], edits)
-            self.notice(self.text("theme_restored"), *(self.text(hint) for hint in sorted(hints)))
+            self.notice(self.text("theme_restored"), *(self.text(hint) for hint in editor.refresh(tuple(live_targets))))
 
     def saved_notice(self, message: str, target: Adapter):
         messages = [self.text(message)]
-        if target.reload_hint:
-            messages.append(self.text(target.reload_hint))
+        messages.extend(self.text(hint) for hint in editor.refresh((target,)))
         self.notice(*messages)
 
     def change_language(self):

@@ -23,6 +23,7 @@ class Adapter(Protocol):
     label: ClassVar[str]
     fields: ClassVar[tuple[str, ...]]
     reload_hint: ClassVar[str | None]
+    reload_command: ClassVar[tuple[str, ...] | None]
     @property
     def path(self) -> Path: ...
 

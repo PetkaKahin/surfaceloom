@@ -1,5 +1,6 @@
 """Shared preview and apply flow for the terminal interfaces."""
 
+import subprocess
 from dataclasses import dataclass
 
 from . import theme
@@ -31,7 +32,7 @@ class ThemePreview:
     before: tuple[str, ...]
     after: tuple[str, ...]
     supported: int
-    reload_hints: tuple[str, ...]
+    targets: tuple[Adapter, ...]
 
     @property
     def changed(self) -> bool:
@@ -43,7 +44,7 @@ def plan_theme(adapters: tuple[Adapter, ...], colors: dict[str, str]) -> ThemePr
     before = []
     after = []
     supported = set()
-    reload_hints = set()
+    targets = []
     for adapter in adapters:
         settings = {field: colors[field] for field in adapter.fields if field in colors}
         if not settings:
@@ -53,10 +54,23 @@ def plan_theme(adapters: tuple[Adapter, ...], colors: dict[str, str]) -> ThemePr
         new = [color for field in settings for color in adapter.colors(edit.after, field)]
         if old != new:
             edits.append(edit)
-            if adapter.reload_hint:
-                reload_hints.add(adapter.reload_hint)
+            targets.append(adapter)
         before.extend(old)
         after.extend(new)
         supported.update(settings)
     return ThemePreview(tuple(edits), tuple(dict.fromkeys(before)), tuple(dict.fromkeys(after)),
-                        len(supported), tuple(sorted(reload_hints)))
+                        len(supported), tuple(targets))
+
+def refresh(targets: tuple[Adapter, ...]) -> tuple[str, ...]:
+    hints = set()
+    for target in targets:
+        if target.reload_command:
+            try:
+                subprocess.run(target.reload_command, check=True, timeout=3,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                continue
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if target.reload_hint:
+            hints.add(target.reload_hint)
+    return tuple(sorted(hints))

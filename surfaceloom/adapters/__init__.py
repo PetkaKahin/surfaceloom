@@ -4,10 +4,11 @@ from pathlib import Path
 
 from ..theme import Edit
 from .base import Adapter, DesktopPaths
+from .ghostty import GhosttyAdapter
 from .omarchy import OmarchyShellAdapter
 from .qtengine import QtEngineAdapter
 
-BUILTIN_ADAPTERS: tuple[type[Adapter], ...] = (QtEngineAdapter, OmarchyShellAdapter)
+BUILTIN_ADAPTERS: tuple[type[Adapter], ...] = (QtEngineAdapter, OmarchyShellAdapter, GhosttyAdapter)
 
 
 def discover(paths: DesktopPaths | None = None) -> tuple[Adapter, ...]:
@@ -26,7 +27,7 @@ def discover(paths: DesktopPaths | None = None) -> tuple[Adapter, ...]:
 def for_field(field: str, *, scheme: Path | None = None) -> Adapter:
     if scheme is not None:
         if field not in QtEngineAdapter.fields:
-            raise ValueError("--scheme is only supported for Qt selection")
+            raise ValueError("--scheme is only supported for Qt color settings")
         return QtEngineAdapter.from_scheme(scheme)
 
     paths = DesktopPaths.current()

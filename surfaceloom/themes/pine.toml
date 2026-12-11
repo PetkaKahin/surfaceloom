@@ -1,15 +1,61 @@
 version = 1
 name = "Pine"
 
+[window]
+background = "#DDEBE4"
+text = "#142C22"
+
+[view]
+background = "#F1F8F3"
+alternate = "#E5F0E7"
+text = "#142C22"
+link = "#235E45"
+
 [selection]
-background = "#7ED7A5"
+background = "#27644D"
+text = "#F4FFF8"
+
+[button]
+background = "#C8E1D2"
+text = "#142C22"
+
+[header]
+background = "#CEE5D8"
+text = "#142C22"
+
+[qt-tooltip]
+background = "#CEE5D8"
+text = "#142C22"
 
 [bar]
-background = "#142A24"
-text = "#E5FAEF"
+background = "#14362B"
+text = "#E8F8EF"
 
 [popup]
-background = "#203B31"
+background = "#214D3D"
+text = "#E8F8EF"
+border = "#82C7A5"
 
 [notification]
-background = "#27463B"
+background = "#214D3D"
+text = "#E8F8EF"
+border = "#82C7A5"
+
+[menu]
+background = "#214D3D"
+text = "#E8F8EF"
+border = "#82C7A5"
+selected-background = "#82C7A5"
+selected-text = "#E8F8EF"
+
+[desktop-tooltip]
+background = "#14362B"
+text = "#E8F8EF"
+border = "#82C7A5"
+
+[terminal]
+background = "#112E27"
+text = "#E8F8EF"
+cursor = "#82C7A5"
+selection-background = "#82C7A5"
+selection-text = "#101A14"
