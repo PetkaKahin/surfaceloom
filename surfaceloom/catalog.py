@@ -13,6 +13,7 @@ class Theme:
     colors: dict[str, str]
     descriptions: dict[str, str] = field(default_factory=dict)
     appearance: dict[str, int | float] = field(default_factory=dict)
+    desktop: str | None = None
 
 
 def themes() -> tuple[Theme, ...]:
@@ -24,6 +25,9 @@ def themes() -> tuple[Theme, ...]:
             name = data.pop("name", None)
             if not isinstance(name, str) or not name.strip():
                 raise ValueError(f"Missing theme name in {resource.name}")
+            desktop = data.pop("desktop", None)
+            if desktop not in (None, "hyprland"):
+                raise ValueError(f"Unsupported desktop in {resource.name}")
             appearance = read_appearance(data.pop("appearance", {}))
             descriptions = data.pop("description", {})
             if not isinstance(descriptions, dict) or any(
@@ -34,5 +38,5 @@ def themes() -> tuple[Theme, ...]:
                 raise ValueError(f"Unsupported theme version in {resource.name}")
             if data.keys() == {"version"} and not appearance:
                 raise ValueError(f"No settings in {resource.name}")
-            entries.append(Theme(name, read_colors(data) if data.keys() != {"version"} else {}, descriptions, appearance))
+            entries.append(Theme(name, read_colors(data) if data.keys() != {"version"} else {}, descriptions, appearance, desktop))
     return tuple(entries)

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Self
 
-from ..profile import validate_color
+from ..profile import read_appearance, validate_color
 from ..theme import Edit
 from .base import DesktopPaths
 
@@ -26,6 +26,7 @@ class GhosttyAdapter:
 
     label: ClassVar[str] = "terminal_colors"
     fields: ClassVar[tuple[str, ...]] = tuple(KEYS)
+    appearance_fields: ClassVar[tuple[str, ...]] = ("window-acrylic-opacity",)
     reload_hint: ClassVar[str | None] = "refresh_ghostty"
     reload_command: ClassVar[tuple[str, ...]] = (
         "systemctl", "--user", "reload", "app-com.mitchellh.ghostty.service",
@@ -72,8 +73,17 @@ class GhosttyAdapter:
         return self.plan_colors({field: color})
 
     def plan_colors(self, colors: dict[str, str]) -> Edit:
+        return self.plan_appearance(colors, {})
+
+    def plan_appearance(self, colors: dict[str, str], values: dict[str, int | float]) -> Edit:
+        if values.keys() - set(self.appearance_fields):
+            raise ValueError("Unsupported Ghostty appearance setting")
+        read_appearance(values)
         before = self.path.read_bytes()
         settings = {}
+        if "window-acrylic-opacity" in values:
+            settings["background-opacity"] = format(values["window-acrylic-opacity"], "g")
+            settings["background-blur"] = "true"
         for field, color in colors.items():
             if field not in self.fields:
                 raise ValueError(f"Ghostty does not support {field}")
@@ -89,6 +99,11 @@ class GhosttyAdapter:
                 lines[index] = f'{match[1]}{settings[key]}{match[4]}{match[5] or ""}'
                 seen.add(key)
         missing = [f"{key} = {color}{newline}" for key, color in settings.items() if key not in seen]
+        css = Path("/usr/share/omarchy/default/gtk/glass.css")
+        if values and css.is_file():
+            css_line = f"gtk-custom-css = {css}"
+            if css_line not in text.splitlines():
+                missing.append(css_line + newline)
         if missing and lines and not lines[-1].endswith("\n"):
             lines[-1] += newline
         return Edit(self.path, before, "".join(lines + missing).encode("utf-8"))

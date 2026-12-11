@@ -1,14 +1,27 @@
 version = 1
+desktop = "hyprland"
 name = "Golden Gate · Violet Black"
 
 [appearance]
 window-radius = 20
-window-border-width = 1
+window-border-width = 2
 window-acrylic-opacity = 0.56
 window-open-ms = 280
-window-close-ms = 220
-layer-fade-ms = 230
+window-close-ms = 165
+layer-fade-ms = 175
+menu-scrim-opacity = 0.16
+menu-opacity = 0.65
+popup-opacity = 0.65
+
+[terminal]
+background = "#17181C"
+
+[menu]
+background = "#191A20"
+
+[popup]
+background = "#191A20"
 
 [description]
-en = "Smoked glass for surfaces that request blur. The curved rim bends the backdrop while the center stays softly blurred."
-ru = "Дымчатое стекло для окон с поддержкой размытия. Выпуклая кромка преломляет фон, а в центре он мягко размыт."
+en = "Frosted Ghostty and Omarchy menus. The focused window has a pale violet upper edge and a deep plum lower edge."
+ru = "Матовое стекло в Ghostty и меню Omarchy. У активного окна светло-сиреневая верхняя кромка и тёмно-сливовая нижняя."

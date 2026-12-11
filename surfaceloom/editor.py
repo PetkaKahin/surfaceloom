@@ -3,7 +3,8 @@
 import subprocess
 from dataclasses import dataclass
 
-from . import theme
+from . import catalog, theme
+from .adapters.hyprland import HyprlandAdapter
 from .adapters.base import Adapter, AppearanceAdapter
 
 
@@ -66,6 +67,12 @@ def plan_theme(adapters: tuple[Adapter, ...], colors: dict[str, str],
         supported.update(values)
     return ThemePreview(tuple(edits), tuple(dict.fromkeys(before)), tuple(dict.fromkeys(after)),
                         len(supported), tuple(targets))
+
+def plan_catalog_theme(adapters: tuple[Adapter, ...], item: catalog.Theme) -> ThemePreview:
+    if item.desktop == "hyprland" and not any(isinstance(adapter, HyprlandAdapter) for adapter in adapters):
+        adapters = ()
+    return plan_theme(adapters, item.colors, item.appearance)
+
 
 def refresh(targets: tuple[Adapter, ...]) -> tuple[str, ...]:
     hints = set()

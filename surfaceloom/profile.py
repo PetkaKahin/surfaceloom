@@ -92,6 +92,8 @@ APPEARANCE_FIELDS = {
     "control-padding-x": (int, 64),
     "control-padding-y": (int, 64),
     "popup-padding": (int, 64),
+    "menu-scrim-opacity": (float, 1),
+    "menu-opacity": (float, 1),
     "panel-opacity": (float, 1),
     "popup-opacity": (float, 1),
 }

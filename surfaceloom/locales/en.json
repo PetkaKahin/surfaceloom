@@ -90,6 +90,8 @@
   "refresh_ghostty": "To refresh Ghostty, use Ctrl+Shift+, or reopen it.",
   "theme_changed_targets": "Updated: {targets}.",
   "window_motion": "Window geometry and motion",
+  "glass_build": "Building HyprGlass for this Hyprland version…",
+  "glass_fallback": "HyprGlass could not be built. The profile uses native Hyprland blur.",
   "glass_preview": "Open glass test window",
   "back_to_catalog": "Back to catalog",
   "glass_preview_hint": "Move the window over a detailed background to see its curved edge.",

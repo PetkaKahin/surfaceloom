@@ -13,6 +13,8 @@ from pathlib import Path
 from textwrap import wrap
 
 from . import adapters, catalog, editor, i18n, theme, updates
+from .adapters import hyprglass
+from .adapters.hyprland import HyprlandAdapter
 from .adapters.base import Adapter
 from .tui import View
 
@@ -199,12 +201,16 @@ class Menu:
                 return
             selected = choice
             item = themes[choice]
-            preview = editor.plan_theme(adapters.discover(), item.colors, item.appearance)
+            available = adapters.discover()
+            preview = editor.plan_catalog_theme(available, item)
             if not preview.supported:
                 self.notice(self.text("no_surfaces"))
                 continue
             glass_opacity = item.appearance.get("window-acrylic-opacity")
-            if not preview.changed:
+            compositor = next((a for a in available if isinstance(a, HyprlandAdapter)), None)
+            plugin = compositor.plugin_path if compositor and glass_opacity is not None else None
+            build_glass = plugin is not None and not plugin.is_file()
+            if not preview.changed and not build_glass:
                 self.applied_theme(self.text("theme_already").format(name=item.name), glass_opacity)
                 continue
             detail = self.text("theme_supported").format(count=preview.supported, total=len(item.colors) + len(item.appearance))
@@ -212,12 +218,21 @@ class Menu:
             swatches = (preview.before, preview.after) if preview.before or preview.after else None
             if self.choose(item.name, options, preview=swatches,
                            detail=detail, show_codes=False) == 0:
+                build_hint = ()
+                if build_glass:
+                    self.view.start(self.text("glass_build"))
+                    self.screen.refresh()
+                    try:
+                        hyprglass.prepare(plugin)
+                    except (OSError, ValueError, subprocess.SubprocessError):
+                        build_hint = ("glass_fallback",)
                 theme.apply_theme(preview.edits, item.name)
-                targets = ", ".join(self.text(target.label).lower() for target in preview.targets)
-                hints = editor.refresh(preview.targets)
+                changed = preview.targets
+                if build_glass and compositor not in changed:
+                    changed = (*changed, compositor)
+                hints = (*build_hint, *editor.refresh(changed))
                 self.applied_theme(self.text("theme_applied").format(name=item.name),
                                    glass_opacity if not hints else None,
-                                   self.text("theme_changed_targets").format(targets=targets),
                                    *(self.text(hint) for hint in hints))
 
     def applied_theme(self, title, glass_opacity, *messages):

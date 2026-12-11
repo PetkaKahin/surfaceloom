@@ -33,6 +33,8 @@ APPEARANCE_KEYS = {
     "control-padding-y": ("spacing", "control-padding-y"),
     "popup-padding": ("spacing", "popup-padding"),
     "panel-opacity": ("bar", "background-alpha"),
+    "menu-scrim-opacity": ("menu", "scrim-alpha"),
+    "menu-opacity": ("menu", "background-alpha"),
     "popup-opacity": ("popups", "background-alpha"),
 }
 HEADER = re.compile(r"[ \t]*\[([a-zA-Z0-9_-]+)\][ \t]*(?:#[^\r\n]*)?(?:\r?\n)?")
