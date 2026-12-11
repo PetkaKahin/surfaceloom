@@ -4,18 +4,20 @@
 
 ## Установка
 
-Нужны Bash и Python 3.11+ со стандартными модулями SQLite и curses. Из клона репозитория запустите в его корне:
+Нужны Bash и Python 3.11+ со стандартными модулями SQLite и curses. Для установки из клона:
 
 ```bash
+git clone https://github.com/PetkaKahin/surfaceloom.git
+cd surfaceloom
 bash install.sh
 ```
 
 Повторный запуск обновляет приложение. Установка выполняется для текущего пользователя, без `sudo`, `make` и `pip`. Если уже стоит предыдущая версия из `uv tool install .`, сначала выполните `uv tool uninstall surfaceloom`. История сохранится.
 
-После публикации репозитория можно установить приложение без предварительного клонирования. Подставьте прямую ссылку на опубликованный `install.sh` и URL репозитория. Для этого варианта дополнительно нужны curl и Git.
+Для установки одной командой дополнительно нужны curl и Git.
 
 ```bash
-curl -fsSL '<прямая-ссылка-на-install.sh>' | bash -s -- '<URL-репозитория>'
+curl -fsSL https://raw.githubusercontent.com/PetkaKahin/surfaceloom/main/install.sh | bash -s -- https://github.com/PetkaKahin/surfaceloom.git
 ```
 
 ## Запуск
