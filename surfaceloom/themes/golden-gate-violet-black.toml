@@ -4,11 +4,11 @@ name = "Golden Gate · Violet Black"
 [appearance]
 window-radius = 20
 window-border-width = 1
-window-acrylic-opacity = 0.87
+window-acrylic-opacity = 0.56
 window-open-ms = 280
 window-close-ms = 220
 layer-fade-ms = 230
 
 [description]
-en = "Dark acrylic in Dolphin and Ghostty. Thin lilac window edges and a soft zoom when windows open or close."
-ru = "Тёмное акриловое стекло в Dolphin и Ghostty. Тонкая сиреневая рамка и плавное масштабирование при открытии и закрытии окон."
+en = "Smoked glass for surfaces that request blur. The curved rim bends the backdrop while the center stays softly blurred."
+ru = "Дымчатое стекло для окон с поддержкой размытия. Выпуклая кромка преломляет фон, а в центре он мягко размыт."

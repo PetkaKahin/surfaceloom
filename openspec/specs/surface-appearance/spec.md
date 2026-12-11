@@ -37,3 +37,9 @@ A blur integration must operate in the compositor's render pipeline. For each fr
 - Compositor effects: run the visual checks above on the target compositor. Linux configuration tests cannot validate per-frame clipping.
 
 References: [Hyprland decoration options](https://wiki.hypr.land/configuring/core/config-options/) and [KWin BlurEffect](https://github.com/KDE/kwin/blob/master/src/plugins/blur/blur.cpp).
+
+### Golden Gate glass on Hyprland 0.57
+
+The profile selects the compositor's native Acrylic material. Its 44 px curved rim displaces the backdrop by up to 38 px. The catalog offers a floating Ghostty test window after applying the profile and on reopening an already applied profile. The window requests native background blur and sets its background alpha from `window-acrylic-opacity`. Its foreground retains full opacity. Only its dedicated app ID receives positioning rules. The compositor material also applies to ordinary surfaces that participate in blur.
+
+Visual regression fixture on 0.57.2: put a colored diagonal pattern behind the floating window. Check that the pattern bends inside the rounded rim, stays softly blurred in the center and remains sharp outside. Compare against the same frame with refraction set to zero. A screenshot from the nested compositor is in [the theme guide](../../../docs/themes.md). An opaque Ghostty surface with only a compositor opacity rule showed sharp stripes in this fixture.

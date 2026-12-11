@@ -78,15 +78,14 @@ class HyprlandAdapter:
                 group, option = key.split(".")
                 lines.append(f"hl.config({{ {group} = {{ {option} = {values[field]} }} }})")
         if "window-acrylic-opacity" in values:
-            opacity = values["window-acrylic-opacity"]
             lines.extend((
-                'hl.config({ general = { col = { active_border = "rgba(aa98cf99)", inactive_border = "rgba(85818e44)" } } })',
-                'hl.config({ decoration = { blur = { enabled = true, variant = "acrylic", size = 8, passes = 2,',
-                '  ignore_opacity = false, brightness = 0.72, acrylic = { refraction = 10, bulb = 28,',
-                '  clarity = 0.35, aberration = 0.015, tint = "rgba(16151cc8)" } } } })',
-                'hl.window_rule({ name = "surfaceloom-acrylic",',
-                r'  match = { class = [[^(org\.kde\.dolphin|dolphin|com\.mitchellh\.ghostty|org\.omarchy\.surfaceloom)$]] },',
-                f'  opacity = "{opacity:g} override {opacity:g} override 1 override" }})',
+                'hl.config({ general = { col = { active_border = "rgba(c3c6ce52)", inactive_border = "rgba(8d929c33)" } } })',
+                'hl.config({ decoration = { blur = { enabled = true, variant = "acrylic", size = 4, passes = 2,',
+                '  ignore_opacity = true, xray = false, brightness = 0.90, acrylic = { refraction = 38, bulb = 44,',
+                '  clarity = 0.42, aberration = 0.025, tint = "rgba(15181d45)" } } } })',
+                'hl.window_rule({ name = "surfaceloom-glass-preview", match = { class = [[^org\\.surfaceloom\\.Glass$]] },',
+                '  float = true, center = true, size = {"monitor_w * 0.68", "monitor_h * 0.52"},',
+                '  no_blur = false, opacity = "1 override 1 override 1 override" })',
             ))
 
         if any(field in values for field in ("window-open-ms", "window-close-ms", "layer-fade-ms")):

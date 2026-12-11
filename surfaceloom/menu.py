@@ -4,6 +4,7 @@ import curses
 import locale
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -202,8 +203,9 @@ class Menu:
             if not preview.supported:
                 self.notice(self.text("no_surfaces"))
                 continue
+            glass_opacity = item.appearance.get("window-acrylic-opacity")
             if not preview.changed:
-                self.notice(self.text("theme_already").format(name=item.name))
+                self.applied_theme(self.text("theme_already").format(name=item.name), glass_opacity)
                 continue
             detail = self.text("theme_supported").format(count=preview.supported, total=len(item.colors) + len(item.appearance))
             options = [(self.text(key), ()) for key in ("apply_theme", "cancel")]
@@ -212,9 +214,26 @@ class Menu:
                            detail=detail, show_codes=False) == 0:
                 theme.apply_theme(preview.edits, item.name)
                 targets = ", ".join(self.text(target.label).lower() for target in preview.targets)
-                self.notice(self.text("theme_applied").format(name=item.name),
-                            self.text("theme_changed_targets").format(targets=targets),
-                            *(self.text(hint) for hint in editor.refresh(preview.targets)))
+                hints = editor.refresh(preview.targets)
+                self.applied_theme(self.text("theme_applied").format(name=item.name),
+                                   glass_opacity if not hints else None,
+                                   self.text("theme_changed_targets").format(targets=targets),
+                                   *(self.text(hint) for hint in hints))
+
+    def applied_theme(self, title, glass_opacity, *messages):
+        if glass_opacity is None or not shutil.which("ghostty"):
+            self.notice(title, *messages)
+            return
+        options = [(self.text(key), ()) for key in ("glass_preview", "back_to_catalog")]
+        if self.choose(title, options, detail=self.text("glass_preview_hint")) == 0:
+            subprocess.Popen(
+                ["ghostty", "--gtk-single-instance=false", "--config-default-files=false",
+                 "--class=org.surfaceloom.Glass", "--background=16181d",
+                 f"--background-opacity={glass_opacity:g}", "--background-blur=true",
+                 "--window-decoration=none", "--title=SurfaceLoom"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
 
     def preview_color(self, target: Adapter, field: str, color: str, title: str):
         preview = editor.plan_color(target, field, color)
