@@ -4,11 +4,9 @@ import base64
 import fcntl
 import json
 import os
-import re
 import sqlite3
 import stat
 import tempfile
-import tomllib
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -19,30 +17,13 @@ from pathlib import Path
 @dataclass(frozen=True)
 class Edit:
     path: Path
-    before: bytes
-    after: bytes
+    before: bytes | None
+    after: bytes | None
 
 
 def xdg_home(variable: str, fallback: str) -> Path:
     path = Path(os.environ.get(variable, ""))
     return path if path.is_absolute() else Path.home() / fallback
-
-
-def read_selection(profile: Path) -> str:
-    with profile.open("rb") as stream:
-        data = tomllib.load(stream)
-    version = data.get("version")
-    if type(version) is not int or version != 1:
-        raise ValueError("version must be 1")
-    if data.keys() != {"version", "selection"}:
-        raise ValueError("Expected only version and [selection]")
-    selection = data["selection"]
-    if not isinstance(selection, dict) or selection.keys() != {"background"}:
-        raise ValueError("[selection] must contain only background")
-    color = selection["background"]
-    if not isinstance(color, str) or not re.fullmatch(r"#[a-fA-F0-9]{6}", color):
-        raise ValueError("selection.background must be a #RRGGBB color")
-    return color
 
 
 def sync_directory(path: Path) -> None:
@@ -68,13 +49,28 @@ def replace_file(path: Path, content: bytes, mode: int) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def replace_scheme(path: Path, expected: bytes, content: bytes) -> None:
-    metadata = path.lstat()
-    if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid():
-        raise ValueError(f"Expected a regular user-owned color scheme: {path}")
-    if path.read_bytes() != expected:
-        raise ValueError(f"Color scheme changed since it was read: {path}")
-    replace_file(path, content, stat.S_IMODE(metadata.st_mode))
+def read_scheme(path: Path) -> bytes | None:
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(metadata.st_mode):
+        raise ValueError(f"Expected a regular theme file: {path}")
+    return path.read_bytes()
+
+
+def replace_scheme(path: Path, expected: bytes | None, content: bytes | None) -> None:
+    if read_scheme(path) != expected:
+        raise ValueError(f"Theme file changed since it was read: {path}")
+    metadata = path.parent.stat() if expected is None else path.lstat()
+    if metadata.st_uid != os.getuid():
+        raise ValueError(f"Expected a user-owned theme file: {path}")
+    if content is None:
+        path.unlink()
+        sync_directory(path.parent)
+    else:
+        mode = 0o600 if expected is None else stat.S_IMODE(metadata.st_mode)
+        replace_file(path, content, mode)
 
 
 SCHEMA = """
@@ -103,11 +99,22 @@ def state_directory() -> Path:
 
 def migrate_journal(database: sqlite3.Connection, legacy: Path) -> None:
     version = database.execute("PRAGMA user_version").fetchone()[0]
-    if version == 1:
+    if version == 2:
         return
-    if version != 0:
-        raise ValueError(f"Unsupported history database version: {version}")
+    if version == 0:
+        import_legacy_journal(database, legacy)
+        version = 1
+    if version == 1:
+        with database:
+            database.execute("BEGIN IMMEDIATE")
+            database.execute("ALTER TABLE changes ADD COLUMN before_exists INTEGER NOT NULL DEFAULT 1")
+            database.execute("ALTER TABLE changes ADD COLUMN after_exists INTEGER NOT NULL DEFAULT 1")
+            database.execute("PRAGMA user_version = 2")
+        return
+    raise ValueError(f"Unsupported history database version: {version}")
 
+
+def import_legacy_journal(database: sqlite3.Connection, legacy: Path) -> None:
     state = json.loads(legacy.read_bytes()) if legacy.exists() else {}
     entries = state.get("entries", [])
     if last := state.get("last"):
@@ -149,7 +156,7 @@ def locked_history():
             pending = database.execute("SELECT * FROM changes WHERE pending = 1").fetchone()
             if pending is not None:
                 edit = snapshot(pending)
-                current = edit.path.read_bytes()
+                current = read_scheme(edit.path)
                 with database:
                     if current == edit.after:
                         # The rename may have completed before its directory sync.
@@ -163,12 +170,16 @@ def locked_history():
 
 
 def snapshot(record) -> Edit:
-    return Edit(Path(record["path"]), record["before"], record["after"])
+    return Edit(
+        Path(record["path"]),
+        record["before"] if record["before_exists"] else None,
+        record["after"] if record["after_exists"] else None,
+    )
 
 
 def commit(database: sqlite3.Connection, edit: Edit, action: str, target: int | None = None) -> bool:
-    if edit.path.read_bytes() != edit.before:
-        raise ValueError(f"Color scheme changed since it was read: {edit.path}")
+    if read_scheme(edit.path) != edit.before:
+        raise ValueError(f"Theme file changed since it was read: {edit.path}")
     if edit.before == edit.after:
         return False
 
@@ -178,17 +189,21 @@ def commit(database: sqlite3.Connection, edit: Edit, action: str, target: int | 
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "path": str(edit.path),
         "diff": "\n".join(unified_diff(
-            edit.before.decode("utf-8").splitlines(),
-            edit.after.decode("utf-8").splitlines(),
+            (edit.before or b"").decode("utf-8").splitlines(),
+            (edit.after or b"").decode("utf-8").splitlines(),
             fromfile="before", tofile="after", lineterm="",
         )),
-        "before": edit.before,
-        "after": edit.after,
+        "before": edit.before or b"",
+        "after": edit.after or b"",
         "target": target,
         "pending": 1,
     }
     with database:
         entry_id = database.execute(INSERT_CHANGE, record).lastrowid
+        database.execute(
+            "UPDATE changes SET before_exists = ?, after_exists = ? WHERE id = ?",
+            (edit.before is not None, edit.after is not None, entry_id),
+        )
     replace_scheme(edit.path, edit.before, edit.after)
     with database:
         database.execute("UPDATE changes SET pending = 0 WHERE id = ?", (entry_id,))
@@ -206,7 +221,7 @@ def history() -> tuple[sqlite3.Row, ...]:
 
 
 def rollback(
-    version: int | None = None, *, before: bool = False, expected: bytes | None = None
+    version: int | None = None, *, before: bool = False, preview: Edit | None = None
 ) -> Edit:
     with locked_history() as database:
         if version is None:
@@ -219,12 +234,12 @@ def rollback(
                 raise ValueError(f"Unknown history entry: {version}")
         selected = snapshot(record)
         latest = database.execute(
-            "SELECT after FROM changes WHERE path = ? ORDER BY id DESC LIMIT 1",
+            "SELECT * FROM changes WHERE path = ? ORDER BY id DESC LIMIT 1",
             (record["path"],),
         ).fetchone()
-        if expected is not None and latest["after"] != expected:
-            raise ValueError(f"Color scheme changed since it was read: {selected.path}")
         restored = selected.before if version is None or before else selected.after
-        edit = Edit(selected.path, latest["after"], restored)
+        edit = Edit(selected.path, snapshot(latest).after, restored)
+        if preview is not None and edit != preview:
+            raise ValueError(f"Theme file changed since it was read: {selected.path}")
         commit(database, edit, "rollback", record["id"])
         return edit

@@ -29,5 +29,13 @@
   "update_available": "Update available",
   "update_install": "Install and restart",
   "update_working": "Installing update…",
-  "update_failed": "Could not install the update."
+  "update_failed": "Could not install the update.",
+  "no_surfaces": "No supported desktop or Qt color scheme was found.",
+  "application_colors": "Application colors",
+  "desktop_colors": "Desktop colors",
+  "selection_color": "Selection in Qt apps",
+  "bar_background": "Desktop bar background",
+  "bar_text": "Desktop bar text",
+  "popup_background": "Bar popup background",
+  "notification_background": "Notification background"
 }

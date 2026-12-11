@@ -6,7 +6,7 @@
 
 ## 2. First adapters
 
-- [ ] Map supported Omarchy Shell roles to user-owned configuration.
+- [x] Map supported Omarchy Shell roles to user-owned configuration.
 - [ ] Map supported QtEngine palette roles and verify the resulting colors in Dolphin.
 - [ ] Report skipped widget-specific effects and any reload steps.
 

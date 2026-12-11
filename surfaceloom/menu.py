@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from textwrap import wrap
 
-from . import i18n, qtengine, theme, updates
+from . import i18n, palette, theme, updates
 
 
 class Menu:
@@ -67,9 +67,9 @@ class Menu:
             row = 4
             if preview is not None and self.screen.getmaxyx()[0] >= 11:
                 self.draw(row, 2, self.text("previous"))
-                self.palette(row, 11, qtengine.selection_colors(preview.before))
+                self.palette(row, 11, preview[0])
                 self.draw(row + 1, 2, self.text("next"))
-                self.palette(row + 1, 11, qtengine.selection_colors(preview.after))
+                self.palette(row + 1, 11, preview[1])
                 row += 3
             height, width = self.screen.getmaxyx()
             visible = max(1, height - row - 3)
@@ -122,25 +122,35 @@ class Menu:
 
     def error(self, error):
         detail = str(error)
-        if detail.startswith(("Color scheme changed", "Unfinished change conflicts")):
+        if detail.startswith(("Theme file changed", "Unfinished change conflicts")):
             self.notice(self.text("conflict"))
         elif detail.startswith("QtEngine configuration is unavailable"):
             self.notice(self.text("unavailable"))
         else:
             self.notice(self.text("error"), detail)
 
-    def active_scheme(self):
-        return qtengine.configured_scheme(theme.xdg_home("XDG_CONFIG_HOME", ".config")).resolve()
-
     def change_color(self):
+        choices = [(target, field) for target in palette.discover() for field in target.fields]
+        if not choices:
+            self.notice(self.text("no_surfaces"))
+            return
+        options = [(self.text(field), target.colors(theme.read_scheme(target.path), field))
+                   for target, field in choices]
+        choice = self.choose(self.text("edit"), options)
+        if choice is None:
+            return
+        target, field = choices[choice]
+        title, current = options[choice]
         color = "#"
         invalid = False
         while True:
-            self.start_screen(self.text("edit"))
-            self.draw(4, 2, self.text("color"))
-            self.draw(6, 2, color + "_", curses.A_BOLD)
+            self.start_screen(title)
+            self.draw(4, 2, self.text("previous"))
+            self.palette(4, 11, current)
+            self.draw(6, 2, self.text("color"))
+            self.draw(8, 2, color + "_", curses.A_BOLD)
             if invalid:
-                self.draw(8, 2, self.text("invalid_color"))
+                self.draw(10, 2, self.text("invalid_color"))
             self.footer(self.text("navigate"))
             self.screen.refresh()
             key = self.screen.get_wch()
@@ -155,25 +165,35 @@ class Menu:
             elif isinstance(key, str) and key in "0123456789abcdefABCDEF" and len(color) < 7:
                 color += key.upper()
 
-        edit = qtengine.plan_selection(self.active_scheme(), color)
-        if edit.before == edit.after:
+        edit = target.plan(field, color)
+        preview = target.colors(edit.before, field), target.colors(edit.after, field)
+        if preview[0] == preview[1]:
             self.notice(self.text("already"))
             return
         options = [(self.text(key), ()) for key in ("save", "cancel")]
-        if self.choose(self.text("edit"), options, preview=edit) == 0:
+        if self.choose(title, options, preview=preview) == 0:
             theme.apply(edit)
-            self.notice(self.text("applied"), self.text("refresh"))
+            self.saved_notice("applied", target)
 
     def restore(self):
         all_entries = theme.history()
         if not all_entries:
             self.notice(self.text("empty"))
             return
-        scheme = self.active_scheme()
-        entries = [entry for entry in all_entries if entry["path"] == str(scheme)]
-        if not entries:
+        paths = {entry["path"] for entry in all_entries}
+        palettes = [target for target in palette.discover() if str(target.path) in paths]
+        if not palettes:
             self.notice(self.text("empty"))
             return
+        if len(palettes) == 1:
+            active = palettes[0]
+        else:
+            options = [(self.text(target.label), ()) for target in palettes]
+            choice = self.choose(self.text("history"), options)
+            if choice is None:
+                return
+            active = palettes[choice]
+        entries = [entry for entry in all_entries if entry["path"] == str(active.path)]
         latest = theme.snapshot(entries[-1])
         targets = [(entry, False) for entry in reversed(entries)] + [(entries[0], True)]
         options = []
@@ -183,7 +203,7 @@ class Menu:
                     if timestamp else self.text("unknown_date"))
             edit = theme.snapshot(record)
             label = self.text("original") if original else f"#{record['id']}  {date}"
-            options.append((label, qtengine.selection_colors(edit.before if original else edit.after)))
+            options.append((label, active.colors(edit.before if original else edit.after)))
         choice = self.choose(self.text("history"), options)
         if choice is None:
             return
@@ -196,9 +216,16 @@ class Menu:
             self.notice(self.text("already"))
             return
         options = [(self.text(key), ()) for key in ("restore", "cancel")]
-        if self.choose(self.text("history"), options, preview=preview) == 0:
-            theme.rollback(target["id"], before=original, expected=preview.before)
-            self.notice(self.text("restored"), self.text("refresh"))
+        colors = active.colors(preview.before), active.colors(preview.after)
+        if self.choose(self.text("history"), options, preview=colors) == 0:
+            theme.rollback(target["id"], before=original, preview=preview)
+            self.saved_notice("restored", active)
+
+    def saved_notice(self, message: str, target: palette.Palette):
+        if target.fallback is None:
+            self.notice(self.text(message), self.text("refresh"))
+        else:
+            self.notice(self.text(message))
 
     def change_language(self):
         languages = self.translations.languages()

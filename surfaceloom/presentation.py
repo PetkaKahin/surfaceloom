@@ -3,11 +3,10 @@
 import os
 import sys
 
-from . import qtengine, theme
+from . import palette, qtengine, theme
 
 
-def swatches(content: bytes) -> str:
-    colors = qtengine.selection_colors(content)
+def swatches(colors: tuple[str, ...]) -> str:
     if not sys.stdout.isatty() or "NO_COLOR" in os.environ or os.environ.get("TERM") == "dumb":
         return "  ".join(colors) or "—"
     samples = []
@@ -17,5 +16,12 @@ def swatches(content: bytes) -> str:
     return "  ".join(samples) or "—"
 
 
-def color_change(edit: theme.Edit) -> str:
-    return f"{swatches(edit.before)}  →  {swatches(edit.after)}"
+def color_change(edit: theme.Edit, target: palette.Palette | None = None,
+                 field: str | None = None) -> str:
+    if target is None:
+        before = qtengine.selection_colors(edit.before or b"")
+        after = qtengine.selection_colors(edit.after or b"")
+    else:
+        before = target.colors(edit.before, field)
+        after = target.colors(edit.after, field)
+    return f"{swatches(before)}  →  {swatches(after)}"

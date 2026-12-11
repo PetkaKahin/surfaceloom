@@ -10,7 +10,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from . import menu, qtengine, theme
+from . import menu, palette, qtengine, theme
 from .presentation import color_change
 
 
@@ -32,7 +32,7 @@ def main() -> int:
     if sys.argv[1:] == ["--interactive"]:
         return menu.run()
 
-    parser = argparse.ArgumentParser(description="Apply a portable QtEngine theme profile")
+    parser = argparse.ArgumentParser(description="Apply a portable desktop color profile")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("plan", "apply"):
         command = commands.add_parser(name)
@@ -51,23 +51,36 @@ def main() -> int:
             entries = theme.history()
             if not entries:
                 print("No saved changes.")
+            targets = {target.path: target for target in palette.discover()}
             for entry in reversed(entries):
+                edit = theme.snapshot(entry)
                 timestamp = entry["at"]
                 date = datetime.fromisoformat(timestamp).astimezone().strftime("%Y-%m-%d %H:%M:%S") if timestamp else "Unknown date"
-                print(f"#{entry['id']}  {date}  {entry['action']}  {color_change(theme.snapshot(entry))}")
+                print(f"#{entry['id']}  {date}  {entry['action']}  {color_change(edit, targets.get(edit.path))}")
             return 0
         if args.command == "rollback":
             edit = theme.rollback(args.version, before=args.before)
-            print(color_change(edit) if edit.before != edit.after else "Already at this version.")
+            target = next((target for target in palette.discover() if target.path == edit.path), None)
+            print(color_change(edit, target) if edit.before != edit.after else "Already at this version.")
             return 0
 
-        color = theme.read_selection(args.profile)
-        scheme = args.scheme or qtengine.configured_scheme(
-            theme.xdg_home("XDG_CONFIG_HOME", ".config")
-        )
-        edit = qtengine.plan_selection(scheme, color)
-        changed = theme.apply(edit) if args.command == "apply" else edit.before != edit.after
-        print(color_change(edit) if changed else "Already applied.")
+        field, color = palette.read_profile(args.profile)
+        if field == "selection_color":
+            path = args.scheme or qtengine.configured_scheme(
+                theme.xdg_home("XDG_CONFIG_HOME", ".config")
+            )
+            target = palette.qt_palette(path)
+        else:
+            if args.scheme is not None:
+                raise ValueError("--scheme is only supported for Qt selection")
+            target = next((item for item in palette.discover() if field in item.fields), None)
+            if target is None:
+                raise ValueError("Omarchy Shell theme is unavailable")
+        edit = target.plan(field, color)
+        changed = target.colors(edit.before, field) != target.colors(edit.after, field)
+        if changed and args.command == "apply":
+            changed = theme.apply(edit)
+        print(color_change(edit, target, field) if changed else "Already applied.")
     except (OSError, ValueError, sqlite3.Error) as error:
         print(f"surfaceloom: {error}", file=sys.stderr)
         return 1
