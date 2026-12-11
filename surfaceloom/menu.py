@@ -33,7 +33,8 @@ class Menu:
     def text(self, key: str) -> str:
         return self.translations.text(key)
 
-    def choose(self, title, options, *, preview=None, selected=0, home=False, detail=None):
+    def choose(self, title, options, *, preview=None, selected=0, home=False, detail=None,
+               show_codes=True):
         first = 0
         moved = False
         has_update = False
@@ -56,9 +57,9 @@ class Menu:
             row = self.view.top
             if preview is not None and self.view.bottom - row >= 3:
                 self.view.put(row, 0, self.text("previous"), "muted")
-                self.view.swatches(row, 12, preview[0])
+                self.view.swatches(row, 12, preview[0], show_codes=show_codes)
                 self.view.put(row + 1, 0, self.text("next"), "heading")
-                self.view.swatches(row + 1, 12, preview[1])
+                self.view.swatches(row + 1, 12, preview[1], show_codes=show_codes)
                 row += 3 if self.view.bottom - row >= 5 else 2
             if detail and self.view.bottom - row >= 3:
                 self.view.put(row, 0, detail, "muted")
@@ -74,7 +75,8 @@ class Menu:
                 first = min(max(first, cursor - visible + 1), cursor, max(0, len(items) - visible))
                 for offset, (index, label, colors, icon) in enumerate(items[first:first + visible]):
                     self.view.option(row + offset * stride, label, colors, icon=icon,
-                                     selected=index == selected, update=index == update_index)
+                                     selected=index == selected, update=index == update_index,
+                                     show_codes=show_codes)
             else:
                 self.view.put(1, 0, items[cursor][1], "selected")
             self.view.footer(self.text("navigate_home" if home else "navigate"))
@@ -169,8 +171,8 @@ class Menu:
             return
         selected = 0
         while True:
-            options = [(item.name, tuple(item.colors.values())[:3]) for item in themes]
-            choice = self.choose(self.text("catalog"), options, selected=selected)
+            options = [(item.name, tuple(item.colors.values())) for item in themes]
+            choice = self.choose(self.text("catalog"), options, selected=selected, show_codes=False)
             if choice is None:
                 return
             selected = choice
@@ -184,7 +186,8 @@ class Menu:
                 continue
             detail = self.text("theme_supported").format(count=preview.supported, total=len(item.colors))
             options = [(self.text(key), ()) for key in ("apply_theme", "cancel")]
-            if self.choose(item.name, options, preview=(preview.before, preview.after), detail=detail) == 0:
+            if self.choose(item.name, options, preview=(preview.before, preview.after),
+                           detail=detail, show_codes=False) == 0:
                 theme.apply_theme(preview.edits, item.name)
                 self.notice(self.text("theme_applied").format(name=item.name),
                             *(self.text(hint) for hint in preview.reload_hints))

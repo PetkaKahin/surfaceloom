@@ -77,28 +77,39 @@ class View:
             self.put(self.bottom, 0, "─" * self.width, "muted")
             self.put(self.bottom + 1, 0, hint, "muted")
 
-    def swatches(self, row: int, column: int, colors: tuple[str, ...], role: str = "") -> None:
+    def swatches(self, row: int, column: int, colors: tuple[str, ...], role: str = "",
+                 *, show_codes: bool = True) -> None:
+        spacing = 12 if show_codes else 6
+        block = 3 if show_codes else 5
         for color in colors:
-            if column + 11 > self.width:
+            if column + spacing - 1 > self.width:
                 break
-            if self.colors and curses.COLORS >= 256:
-                rgb = bytes.fromhex(color[1:])
-                red, green, blue = (min(range(6), key=lambda index: abs(channel - (0, 95, 135, 175, 215, 255)[index]))
-                                    for channel in rgb)
-                background = 16 + 36 * red + 6 * green + blue
-                if background < curses.COLOR_PAIRS:
-                    curses.init_pair(background, background, background)
-                    self.screen.addstr(row, self.left + column, "   ", curses.color_pair(background))
-            self.put(row, column + 4, color, role)
-            column += 12
+            self.swatch(row, column, color, block, role)
+            if show_codes:
+                self.put(row, column + 4, color, role)
+            column += spacing
+
+    def swatch(self, row: int, column: int, color: str, width: int, role: str) -> None:
+        if self.colors and curses.COLORS >= 256:
+            rgb = bytes.fromhex(color[1:])
+            red, green, blue = (min(range(6), key=lambda index: abs(channel - (0, 95, 135, 175, 215, 255)[index]))
+                                for channel in rgb)
+            background = 16 + 36 * red + 6 * green + blue
+            if background < curses.COLOR_PAIRS:
+                curses.init_pair(background, background, background)
+                self.screen.addstr(row, self.left + column, " " * width, curses.color_pair(background))
+                return
+        if width > 3:
+            self.put(row, column, "■" * width, role)
 
     def option(self, row: int, label: str, colors: tuple[str, ...], *, icon: str,
-               selected: bool, update: bool) -> None:
+               selected: bool, update: bool, show_codes: bool = True) -> None:
         role = ("update_selected" if selected else "update") if update else ("selected" if selected else "")
         if role:
             self.put(row, 0, " " * self.width, role)
-        colors = colors[:max(0, (self.width - 28) // 12)]
-        swatch_column = self.width - 12 * len(colors)
+        spacing = 12 if show_codes else 6
+        colors = colors[:max(0, (self.width - 28) // spacing)]
+        swatch_column = self.width - spacing * len(colors)
         marker = "❯" if selected else " "
         self.put(row, 0, f" {marker} {icon}  {label}", role, limit=swatch_column - 1)
-        self.swatches(row, swatch_column, colors, role)
+        self.swatches(row, swatch_column, colors, role, show_codes=show_codes)
