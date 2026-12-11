@@ -1,5 +1,6 @@
 """Check and install the official GitHub build while SurfaceLoom is open."""
 
+import math
 import os
 import re
 import signal
@@ -14,6 +15,7 @@ UPSTREAM = "https://github.com/PetkaKahin/surfaceloom.git"
 REF = "refs/heads/main"
 REVISION_FILE = "surfaceloom-build-revision"
 SHA = re.compile(r"[0-9a-f]{40}")
+CHECK_INTERVAL = 30
 
 
 def git_environment():
@@ -58,37 +60,48 @@ class UpdateCheck:
         self.installed = installed
         self.available = None
         self.process = None
-        if installed is not None:
-            try:
-                self.process = subprocess.Popen(
-                    ["git", "ls-remote", "--exit-code", UPSTREAM, REF],
-                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                    env=git_environment(), text=True, start_new_session=True,
-                )
-                self.deadline = time.monotonic() + 5
-            except OSError:
-                pass
+        self.next_check = time.monotonic() if installed is not None else None
+        self.poll()
+
+    def start(self, now: float) -> None:
+        self.next_check = now + CHECK_INTERVAL
+        try:
+            self.process = subprocess.Popen(
+                ["git", "ls-remote", "--exit-code", UPSTREAM, REF],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                env=git_environment(), text=True, start_new_session=True,
+            )
+            self.deadline = now + 5
+        except OSError:
+            pass
 
     @property
     def pending(self) -> bool:
         return self.process is not None
 
-    def poll(self) -> None:
-        process = self.process
-        if process is None:
-            return
-        if process.poll() is None:
-            if time.monotonic() >= self.deadline:
-                self.close()
-            return
-        self.process = None
-        output, _ = process.communicate()
-        revision, _, ref = output.strip().partition("\t")
-        if process.returncode == 0 and ref == REF and SHA.fullmatch(revision):
-            if revision != self.installed:
-                self.available = revision
+    def wait_ms(self) -> int:
+        if self.pending:
+            return 200
+        if self.next_check is None:
+            return -1
+        return max(1, math.ceil((self.next_check - time.monotonic()) * 1000))
 
-    def close(self) -> None:
+    def poll(self) -> None:
+        now = time.monotonic()
+        process = self.process
+        if process is not None:
+            if process.poll() is not None:
+                self.process = None
+                output, _ = process.communicate()
+                revision, _, ref = output.strip().partition("\t")
+                if process.returncode == 0 and ref == REF and SHA.fullmatch(revision):
+                    self.available = revision if revision != self.installed else None
+            elif now >= self.deadline:
+                self.stop_process()
+        if self.process is None and self.next_check is not None and now >= self.next_check:
+            self.start(now)
+
+    def stop_process(self) -> None:
         if self.process is not None:
             try:
                 os.killpg(self.process.pid, signal.SIGKILL)
@@ -96,6 +109,10 @@ class UpdateCheck:
                 pass
             self.process.communicate()
             self.process = None
+
+    def close(self) -> None:
+        self.next_check = None
+        self.stop_process()
 
 
 def install_update(revision: str, installed: str) -> None:

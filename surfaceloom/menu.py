@@ -33,6 +33,20 @@ class Menu:
     def text(self, key: str) -> str:
         return self.translations.text(key)
 
+    def read_key(self, *, watch_updates=False):
+        previous = self.update.available
+        while True:
+            self.update.poll()
+            if watch_updates and self.update.available != previous:
+                return None
+            timeout = self.update.wait_ms()
+            self.screen.timeout(timeout)
+            try:
+                return self.screen.get_wch()
+            except curses.error:
+                if timeout == -1:
+                    raise
+
     def choose(self, title, options, *, preview=None, selected=0, home=False, detail=None,
                show_codes=True):
         first = 0
@@ -42,10 +56,12 @@ class Menu:
         while True:
             if home:
                 self.update.poll()
-                if self.update.available and not has_update:
-                    has_update = True
-                    if not moved and selected == 0:
-                        selected = update_index
+                available = self.update.available is not None
+                if available and not has_update and not moved and selected == 0:
+                    selected = update_index
+                elif not available and selected == update_index:
+                    selected = 0
+                has_update = available
 
             items = [(index, label, colors, HOME_ITEMS[index][1] if home else "·")
                      for index, (label, colors) in enumerate(options)]
@@ -81,18 +97,7 @@ class Menu:
                 self.view.put(1, 0, items[cursor][1], "selected")
             self.view.footer(self.text("navigate_home" if home else "navigate"))
             self.screen.refresh()
-            waiting = home and self.update.pending
-            if waiting:
-                self.screen.timeout(200)
-            try:
-                key = self.screen.get_wch()
-            except curses.error:
-                if waiting:
-                    continue
-                raise
-            finally:
-                if waiting:
-                    self.screen.timeout(-1)
+            key = self.read_key(watch_updates=home)
             if key in (curses.KEY_UP, "k"):
                 selected = items[(cursor - 1) % len(items)][0]
                 moved = True
@@ -116,7 +121,7 @@ class Menu:
                     row += 1
             self.view.footer(self.text("dismiss"))
             self.screen.refresh()
-            if self.screen.get_wch() in CONFIRM_KEYS + BACK_KEYS:
+            if self.read_key() in CONFIRM_KEYS + BACK_KEYS:
                 return
 
     def error(self, error):
@@ -150,7 +155,7 @@ class Menu:
                 self.view.swatches(row + 2, 12, current)
             self.view.footer(self.text("edit_hint"))
             self.screen.refresh()
-            key = self.screen.get_wch()
+            key = self.read_key()
             if key in BACK_KEYS:
                 return
             if key in CONFIRM_KEYS:
