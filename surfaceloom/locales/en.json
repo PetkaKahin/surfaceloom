@@ -1,5 +1,5 @@
 {
-  "edit": "Change color",
+  "edit": "Customize current colors",
   "history": "History and restore",
   "language": "Language / Язык",
   "exit": "Exit",
@@ -37,8 +37,23 @@
   "bar_text": "Desktop bar text",
   "popup_background": "Bar popup background",
   "notification_background": "Notification background",
-  "catalog": "Theme catalog",
+  "catalog": "Choose a ready-made theme",
   "empty_catalog": "The theme catalog is empty.",
   "edit_hint": "Enter / → Preview    Esc / ← Back",
-  "navigate_home": "↑ ↓ Move    Enter / → Open    Esc Exit"
+  "navigate_home": "↑ ↓ Move    Enter / → Open    Esc Exit",
+  "edit_detail": "Change individual colors in the current look.",
+  "catalog_detail": "Preview a palette and apply it in one step.",
+  "history_detail": "Restore a previous theme or individual color changes.",
+  "language_detail": "Choose the interface language.",
+  "exit_detail": "Close SurfaceLoom.",
+  "update_detail": "Review and install the new version.",
+  "apply_theme": "Apply theme",
+  "theme_supported": "Available on this desktop: {count} of {total} theme colors",
+  "theme_applied": "Theme {name} applied.",
+  "theme_already": "Theme {name} is already applied.",
+  "theme_history": "Applied themes",
+  "before_theme_apply": "Before applying {name}",
+  "before_theme_rollback": "Before undoing {name}",
+  "theme_restored": "Previous look restored.",
+  "theme_already_restored": "This look is already active."
 }

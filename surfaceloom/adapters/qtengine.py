@@ -102,3 +102,8 @@ class QtEngineAdapter:
             raise ValueError(f"QtEngine does not support {field}")
         validate_color(field, color)
         return _plan_selection(self.path, color)
+
+    def plan_colors(self, colors: dict[str, str]) -> Edit:
+        if colors.keys() != set(self.fields):
+            raise ValueError("QtEngine expects a selection color")
+        return self.plan("selection_color", colors["selection_color"])

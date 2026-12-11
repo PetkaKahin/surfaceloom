@@ -54,9 +54,8 @@ def _fallback_colors(home: Path):
             for key in KEYS.values()}
 
 
-def _plan_color(path: Path, field: str, color: str) -> Edit:
+def _set_color(before: bytes | None, field: str, color: str) -> bytes:
     section, key = KEYS[field]
-    before = read_scheme(path)
     text = (before or b"").decode("utf-8")
     newline = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines(keepends=True)
@@ -78,7 +77,7 @@ def _plan_color(path: Path, field: str, color: str) -> Edit:
         else:
             separator = newline if text.endswith("\n") else newline * 2 if text else ""
             lines.append(f"{separator}[{section}]{newline}{line}")
-    return Edit(path, before, "".join(lines).encode("utf-8"))
+    return "".join(lines).encode("utf-8")
 
 
 @dataclass(frozen=True)
@@ -111,7 +110,15 @@ class OmarchyShellAdapter:
         ))
 
     def plan(self, field: str, color: str) -> Edit:
-        if field not in self.fields:
-            raise ValueError(f"Omarchy Shell does not support {field}")
-        validate_color(field, color)
-        return _plan_color(self.path, field, color)
+        return self.plan_colors({field: color})
+
+    def plan_colors(self, colors: dict[str, str]) -> Edit:
+        before = read_scheme(self.path)
+        after = before
+        for field, color in colors.items():
+            if field not in self.fields:
+                raise ValueError(f"Omarchy Shell does not support {field}")
+            validate_color(field, color)
+            if self.colors(after, field) != (color.upper(),):
+                after = _set_color(after, field, color)
+        return Edit(self.path, before, after)

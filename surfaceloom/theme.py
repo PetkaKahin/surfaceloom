@@ -99,7 +99,7 @@ def state_directory() -> Path:
 
 def migrate_journal(database: sqlite3.Connection, legacy: Path) -> None:
     version = database.execute("PRAGMA user_version").fetchone()[0]
-    if version == 2:
+    if version == 3:
         return
     if version == 0:
         import_legacy_journal(database, legacy)
@@ -110,6 +110,13 @@ def migrate_journal(database: sqlite3.Connection, legacy: Path) -> None:
             database.execute("ALTER TABLE changes ADD COLUMN before_exists INTEGER NOT NULL DEFAULT 1")
             database.execute("ALTER TABLE changes ADD COLUMN after_exists INTEGER NOT NULL DEFAULT 1")
             database.execute("PRAGMA user_version = 2")
+        version = 2
+    if version == 2:
+        with database:
+            database.execute("BEGIN IMMEDIATE")
+            database.execute("ALTER TABLE changes ADD COLUMN batch_id INTEGER")
+            database.execute("ALTER TABLE changes ADD COLUMN theme_name TEXT")
+            database.execute("PRAGMA user_version = 3")
         return
     raise ValueError(f"Unsupported history database version: {version}")
 
@@ -153,19 +160,7 @@ def locked_history():
             database.execute("PRAGMA journal_mode = DELETE")
             database.execute("PRAGMA synchronous = EXTRA")
             migrate_journal(database, directory / "journal.json")
-            pending = database.execute("SELECT * FROM changes WHERE pending = 1").fetchone()
-            if pending is not None:
-                edit = snapshot(pending)
-                current = read_scheme(edit.path)
-                with database:
-                    if current == edit.after:
-                        # The rename may have completed before its directory sync.
-                        sync_directory(edit.path.parent)
-                        database.execute("UPDATE changes SET pending = 0 WHERE id = ?", (pending["id"],))
-                    elif current == edit.before:
-                        database.execute("DELETE FROM changes WHERE id = ?", (pending["id"],))
-                    else:
-                        raise ValueError(f"Unfinished change conflicts with current contents: {edit.path}")
+            recover_pending(database)
             yield database
 
 
@@ -177,16 +172,38 @@ def snapshot(record) -> Edit:
     )
 
 
-def commit(database: sqlite3.Connection, edit: Edit, action: str, target: int | None = None) -> bool:
-    if read_scheme(edit.path) != edit.before:
-        raise ValueError(f"Theme file changed since it was read: {edit.path}")
-    if edit.before == edit.after:
-        return False
+def recover_pending(database: sqlite3.Connection, *, revert: bool = False) -> None:
+    pending = tuple(database.execute("SELECT * FROM changes WHERE pending = 1 ORDER BY id"))
+    if not pending:
+        return
+    snapshots = tuple(snapshot(row) for row in pending)
+    written = []
+    conflicts = []
+    for edit in snapshots:
+        current = read_scheme(edit.path)
+        if current == edit.after:
+            written.append(edit)
+        elif current != edit.before:
+            conflicts.append(edit.path)
+    with database:
+        if not revert and len(written) == len(snapshots):
+            for edit in written:
+                sync_directory(edit.path.parent)
+            database.execute("UPDATE changes SET pending = 0 WHERE pending = 1")
+        else:
+            for edit in reversed(written):
+                replace_scheme(edit.path, edit.after, edit.before)
+            if conflicts:
+                raise ValueError(f"Unfinished change conflicts with current contents: {conflicts[0]}")
+            database.execute("DELETE FROM changes WHERE pending = 1")
 
+
+def log_edit(database: sqlite3.Connection, edit: Edit, action: str,
+             target: int | None, timestamp: str) -> int:
     record = {
         "id": None,
         "action": action,
-        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "at": timestamp,
         "path": str(edit.path),
         "diff": "\n".join(unified_diff(
             (edit.before or b"").decode("utf-8").splitlines(),
@@ -198,21 +215,51 @@ def commit(database: sqlite3.Connection, edit: Edit, action: str, target: int | 
         "target": target,
         "pending": 1,
     }
+    entry_id = database.execute(INSERT_CHANGE, record).lastrowid
+    database.execute(
+        "UPDATE changes SET before_exists = ?, after_exists = ? WHERE id = ?",
+        (edit.before is not None, edit.after is not None, entry_id),
+    )
+    return entry_id
+
+
+def commit_edits(database: sqlite3.Connection, edits: tuple[Edit, ...], action: str,
+                 target: int | None = None, name: str | None = None) -> bool:
+    if len({edit.path for edit in edits}) != len(edits):
+        raise ValueError("A theme plan must contain only one edit per file")
+    for edit in edits:
+        if read_scheme(edit.path) != edit.before:
+            raise ValueError(f"Theme file changed since it was read: {edit.path}")
+    changes = tuple(edit for edit in edits if edit.before != edit.after)
+    if not changes:
+        return False
+
+    timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with database:
-        entry_id = database.execute(INSERT_CHANGE, record).lastrowid
-        database.execute(
-            "UPDATE changes SET before_exists = ?, after_exists = ? WHERE id = ?",
-            (edit.before is not None, edit.after is not None, entry_id),
-        )
-    replace_scheme(edit.path, edit.before, edit.after)
+        ids = [log_edit(database, edit, action, target, timestamp) for edit in changes]
+        if name is not None:
+            database.executemany("UPDATE changes SET batch_id = ?, theme_name = ? WHERE id = ?",
+                                 [(ids[0], name, entry_id) for entry_id in ids])
+    try:
+        for edit in changes:
+            replace_scheme(edit.path, edit.before, edit.after)
+    except (OSError, ValueError):
+        if name is not None:
+            recover_pending(database, revert=True)
+        raise
     with database:
-        database.execute("UPDATE changes SET pending = 0 WHERE id = ?", (entry_id,))
+        database.execute("UPDATE changes SET pending = 0 WHERE pending = 1")
     return True
+
+
+def apply_theme(edits: tuple[Edit, ...], name: str) -> bool:
+    with locked_history() as database:
+        return commit_edits(database, edits, "apply", name=name)
 
 
 def apply(edit: Edit) -> bool:
     with locked_history() as database:
-        return commit(database, edit, "apply")
+        return commit_edits(database, (edit,), "apply")
 
 
 def history() -> tuple[sqlite3.Row, ...]:
@@ -241,5 +288,26 @@ def rollback(
         edit = Edit(selected.path, snapshot(latest).after, restored)
         if preview is not None and edit != preview:
             raise ValueError(f"Theme file changed since it was read: {selected.path}")
-        commit(database, edit, "rollback", record["id"])
+        commit_edits(database, (edit,), "rollback", record["id"])
         return edit
+
+
+def theme_rollback_plan(
+    version: int, entries: tuple[sqlite3.Row, ...], *, before: bool = True
+) -> tuple[Edit, ...]:
+    latest = {row["path"]: snapshot(row).after for row in entries}
+    selected = (snapshot(row) for row in entries if row["batch_id"] == version)
+    return tuple(
+        Edit(edit.path, latest[str(edit.path)], edit.before if before else edit.after)
+        for edit in selected
+    )
+
+
+def rollback_theme(version: int, preview: tuple[Edit, ...], *, before: bool = True) -> bool:
+    with locked_history() as database:
+        entries = tuple(database.execute("SELECT * FROM changes ORDER BY id"))
+        edits = theme_rollback_plan(version, entries, before=before)
+        if edits != preview or not edits:
+            raise ValueError("Theme history changed while it was being previewed")
+        name = next(row["theme_name"] for row in entries if row["batch_id"] == version)
+        return commit_edits(database, edits, "rollback", version, name)

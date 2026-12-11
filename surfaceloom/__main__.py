@@ -53,13 +53,31 @@ def main() -> int:
                 print("No saved changes.")
             targets = {target.path: target for target in adapters.discover()}
             for entry in reversed(entries):
+                group = entry["batch_id"]
+                if group is not None and group != entry["id"]:
+                    continue
                 edit = theme.snapshot(entry)
                 timestamp = entry["at"]
                 date = datetime.fromisoformat(timestamp).astimezone().strftime("%Y-%m-%d %H:%M:%S") if timestamp else "Unknown date"
-                target = adapters.for_snapshot(edit, targets)
-                print(f"#{entry['id']}  {date}  {entry['action']}  {color_change(edit, target)}")
+                if group is None:
+                    target = adapters.for_snapshot(edit, targets)
+                    description = color_change(edit, target)
+                else:
+                    description = entry["theme_name"]
+                print(f"#{entry['id']}  {date}  {entry['action']}  {description}")
             return 0
         if args.command == "rollback":
+            entries = theme.history()
+            selected = (entries[-1] if entries else None) if args.version is None else next(
+                (entry for entry in entries if entry["id"] == args.version), None
+            )
+            if selected is not None and selected["batch_id"] is not None:
+                version = selected["batch_id"]
+                before = args.version is None or args.before
+                preview = theme.theme_rollback_plan(version, entries, before=before)
+                changed = theme.rollback_theme(version, preview, before=before)
+                print(f"Restored {selected['theme_name']}." if changed else "Already at this version.")
+                return 0
             edit = theme.rollback(args.version, before=args.before)
             targets = {target.path: target for target in adapters.discover()}
             target = adapters.for_snapshot(edit, targets)

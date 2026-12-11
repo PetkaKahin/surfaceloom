@@ -33,7 +33,7 @@ class Menu:
     def text(self, key: str) -> str:
         return self.translations.text(key)
 
-    def choose(self, title, options, *, preview=None, selected=0, home=False):
+    def choose(self, title, options, *, preview=None, selected=0, home=False, detail=None):
         first = 0
         moved = False
         has_update = False
@@ -60,7 +60,14 @@ class Menu:
                 self.view.put(row + 1, 0, self.text("next"), "heading")
                 self.view.swatches(row + 1, 12, preview[1])
                 row += 3 if self.view.bottom - row >= 5 else 2
+            if detail and self.view.bottom - row >= 3:
+                self.view.put(row, 0, detail, "muted")
+                row += 2
             space = self.view.bottom - row
+            if home and space >= len(items) + 2:
+                hint = "update_detail" if selected == update_index else f"{HOME_ITEMS[selected][0]}_detail"
+                self.view.put(self.view.bottom - 1, 0, self.text(hint), "muted")
+                space -= 2
             stride = 2 if home and space >= 2 * len(items) - 1 else 1
             visible = max(0, (space + stride - 1) // stride)
             if visible:
@@ -168,21 +175,19 @@ class Menu:
                 return
             selected = choice
             item = themes[choice]
-            choices = [(target, field) for target in adapters.discover()
-                       for field in target.fields if field in item.colors]
-            if not choices:
+            preview = editor.plan_theme(adapters.discover(), item.colors)
+            if not preview.supported:
                 self.notice(self.text("no_surfaces"))
                 continue
-
-            field_index = 0
-            while True:
-                fields = [(self.text(field), (item.colors[field],)) for _, field in choices]
-                choice = self.choose(item.name, fields, selected=field_index)
-                if choice is None:
-                    break
-                field_index = choice
-                target, field = choices[choice]
-                self.preview_color(target, field, item.colors[field], self.text(field))
+            if not preview.changed:
+                self.notice(self.text("theme_already").format(name=item.name))
+                continue
+            detail = self.text("theme_supported").format(count=preview.supported, total=len(item.colors))
+            options = [(self.text(key), ()) for key in ("apply_theme", "cancel")]
+            if self.choose(item.name, options, preview=(preview.before, preview.after), detail=detail) == 0:
+                theme.apply_theme(preview.edits, item.name)
+                self.notice(self.text("theme_applied").format(name=item.name),
+                            *(self.text(hint) for hint in preview.reload_hints))
 
     def preview_color(self, target: Adapter, field: str, color: str, title: str):
         preview = editor.plan_color(target, field, color)
@@ -201,17 +206,20 @@ class Menu:
             return
         paths = {entry["path"] for entry in all_entries}
         targets = [target for target in adapters.discover() if str(target.path) in paths]
-        if not targets:
+        batches = [entry for entry in all_entries if entry["batch_id"] == entry["id"]]
+        options = [(self.text(target.label), ()) for target in targets]
+        if batches:
+            options.insert(0, (self.text("theme_history"), ()))
+        if not options:
             self.notice(self.text("empty"))
             return
-        if len(targets) == 1:
-            active = targets[0]
-        else:
-            options = [(self.text(target.label), ()) for target in targets]
-            choice = self.choose(self.text("history"), options)
-            if choice is None:
-                return
-            active = targets[choice]
+        choice = self.choose(self.text("history"), options) if len(options) > 1 else 0
+        if choice is None:
+            return
+        if batches and choice == 0:
+            self.restore_theme(all_entries, batches, targets)
+            return
+        active = targets[choice - bool(batches)]
         entries = [entry for entry in all_entries if entry["path"] == str(active.path)]
         latest = theme.snapshot(entries[-1])
         targets = [(entry, False) for entry in reversed(entries)] + [(entries[0], True)]
@@ -239,6 +247,38 @@ class Menu:
         if self.choose(self.text("history"), options, preview=colors) == 0:
             theme.rollback(target["id"], before=original, preview=preview)
             self.saved_notice("restored", active)
+
+    def restore_theme(self, entries, batches, targets):
+        active = {target.path: target for target in targets}
+        batches = list(reversed(batches))
+        options = []
+        for record in batches:
+            label = self.text(f"before_theme_{record['action']}").format(name=record["theme_name"])
+            stamp = datetime.fromisoformat(record["at"]).astimezone().strftime("%Y-%m-%d %H:%M")
+            options.append((f"{label} · {stamp}", ()))
+        choice = self.choose(self.text("theme_history"), options)
+        if choice is None:
+            return
+        batch = batches[choice]
+        edits = theme.theme_rollback_plan(batch["id"], entries)
+        if all(edit.before == edit.after for edit in edits):
+            self.notice(self.text("theme_already_restored"))
+            return
+        before = []
+        after = []
+        hints = set()
+        for edit in edits:
+            target = adapters.for_snapshot(edit, active)
+            if target:
+                before.extend(target.colors(edit.before))
+                after.extend(target.colors(edit.after))
+                if target.reload_hint:
+                    hints.add(target.reload_hint)
+        options = [(self.text(key), ()) for key in ("restore", "cancel")]
+        colors = tuple(dict.fromkeys(before)), tuple(dict.fromkeys(after))
+        if self.choose(batch["theme_name"], options, preview=colors) == 0:
+            theme.rollback_theme(batch["id"], edits)
+            self.notice(self.text("theme_restored"), *(self.text(hint) for hint in sorted(hints)))
 
     def saved_notice(self, message: str, target: Adapter):
         messages = [self.text(message)]

@@ -1,5 +1,5 @@
 {
-  "edit": "Изменить цвет",
+  "edit": "Настроить текущие цвета",
   "history": "История и откат",
   "language": "Язык / Language",
   "exit": "Выход",
@@ -37,8 +37,23 @@
   "bar_text": "Текст панели рабочего стола",
   "popup_background": "Фон всплывающих меню панели",
   "notification_background": "Фон уведомлений",
-  "catalog": "Каталог тем",
+  "catalog": "Выбрать готовую тему",
   "empty_catalog": "Каталог тем пуст.",
   "edit_hint": "Enter / → Предпросмотр    Esc / ← Назад",
-  "navigate_home": "↑ ↓ Выбор    Enter / → Открыть    Esc Выход"
+  "navigate_home": "↑ ↓ Выбор    Enter / → Открыть    Esc Выход",
+  "edit_detail": "Измени отдельные цвета текущего оформления.",
+  "catalog_detail": "Посмотри палитру и примени её целиком.",
+  "history_detail": "Верни прежнее оформление или отдельные цвета.",
+  "language_detail": "Выбери язык интерфейса.",
+  "exit_detail": "Закрыть SurfaceLoom.",
+  "update_detail": "Посмотри и установи новую версию.",
+  "apply_theme": "Применить тему",
+  "theme_supported": "Для этого рабочего стола доступно цветов темы: {count} из {total}",
+  "theme_applied": "Тема {name} применена.",
+  "theme_already": "Тема {name} уже применена.",
+  "theme_history": "Применённые темы",
+  "before_theme_apply": "До применения {name}",
+  "before_theme_rollback": "До отката {name}",
+  "theme_restored": "Прежнее оформление восстановлено.",
+  "theme_already_restored": "Это оформление уже активно."
 }
