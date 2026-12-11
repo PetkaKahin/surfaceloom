@@ -1,76 +1,30 @@
 """Interactive entry point. The database is closed while waiting for input."""
 
 import curses
+import locale
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 from datetime import datetime
+from pathlib import Path
 from textwrap import wrap
 
-from . import qtengine, theme
-
-MESSAGES = {
-    "edit": ("Change color", "Изменить цвет"),
-    "history": ("History and restore", "История и откат"),
-    "language": ("Language / Язык", "Язык / Language"),
-    "exit": ("Exit", "Выход"),
-    "main": ("Theme editor", "Редактор темы"),
-    "navigate": ("↑ ↓ Move    Enter Select    Esc Back", "↑ ↓ Выбор    Enter Открыть    Esc Назад"),
-    "dismiss": ("Enter or Esc to go back", "Enter или Esc — назад"),
-    "color": ("Enter a color like #6699EE", "Введите цвет, например #6699EE"),
-    "original": ("Original color", "Исходный цвет"),
-    "cancel": ("Cancel", "Отмена"),
-    "save": ("Apply", "Применить"),
-    "restore": ("Restore", "Восстановить"),
-    "previous": ("Before", "Было"),
-    "next": ("After", "Будет"),
-    "invalid_color": ("Use six hex digits after #.", "Введите # и шесть цифр или букв A–F."),
-    "already": ("This color is already applied.", "Этот цвет уже применён."),
-    "empty": ("No saved changes yet.", "История пока пуста."),
-    "applied": ("Applied.", "Цвет применён."),
-    "restored": ("Restored.", "Цвет восстановлен."),
-    "refresh": (
-        "If the color has not changed on screen, reopen the Qt application.",
-        "Если цвет на экране не обновился, откройте Qt-приложение заново.",
-    ),
-    "unknown_date": ("Date unknown", "Дата неизвестна"),
-    "terminal": ("Open SurfaceLoom in a terminal.", "Откройте SurfaceLoom в терминале."),
-    "error": ("Could not complete the action.", "Не удалось выполнить действие."),
-    "conflict": (
-        "The theme file was changed outside SurfaceLoom. Your edits were preserved.",
-        "Файл темы изменён вне SurfaceLoom. Ваши правки сохранены.",
-    ),
-    "unavailable": ("QtEngine configuration was not found.", "Конфигурация QtEngine не найдена."),
-}
-
-
-def language_file():
-    return theme.state_directory() / "language"
-
-
-def preferred_language() -> int:
-    try:
-        stored = language_file().read_text(encoding="utf-8").strip()
-        if stored in ("ru", "en"):
-            return int(stored == "ru")
-    except FileNotFoundError:
-        pass
-    locale = next((os.environ[key] for key in ("LC_ALL", "LC_MESSAGES", "LANG")
-                   if os.environ.get(key)), "")
-    return int(locale.lower().startswith("ru"))
+from . import i18n, qtengine, theme, updates
 
 
 class Menu:
-    def __init__(self, screen, language: int):
+    def __init__(self, screen, translations: i18n.Translations, update: updates.UpdateCheck):
         self.screen = screen
-        self.language = language
+        self.translations = translations
+        self.update = update
         self.colors = curses.has_colors() and "NO_COLOR" not in os.environ
         if self.colors:
             curses.use_default_colors()
 
     def text(self, key: str) -> str:
-        return MESSAGES[key][self.language]
+        return self.translations.text(key)
 
     def draw(self, row, column, value, style=0):
         height, width = self.screen.getmaxyx()
@@ -98,8 +52,17 @@ class Menu:
             self.draw(row, column + 4, color)
             column += 13
 
-    def choose(self, title, options, *, preview=None, selected=0):
+    def choose(self, title, options, *, preview=None, selected=0, home=False):
+        showing_update = bool(home and self.update.available)
         while True:
+            items = options
+            if home:
+                self.update.poll()
+                if self.update.available:
+                    if not showing_update and selected == len(options) - 1:
+                        selected += 1
+                    showing_update = True
+                    items = [*options[:-1], (self.text("update_available"), ()), options[-1]]
             self.start_screen(title)
             row = 4
             if preview is not None and self.screen.getmaxyx()[0] >= 11:
@@ -111,8 +74,8 @@ class Menu:
             height, width = self.screen.getmaxyx()
             visible = max(1, height - row - 3)
             first = max(0, selected - visible + 1)
-            for index in range(first, min(first + visible, len(options))):
-                label, colors = options[index]
+            for index in range(first, min(first + visible, len(items))):
+                label, colors = items[index]
                 line = row + index - first
                 highlighted = index == selected
                 self.draw(line, 2, ("> " if highlighted else "  ") + label,
@@ -121,13 +84,24 @@ class Menu:
                     self.palette(line, 34, colors)
             self.footer(self.text("navigate"))
             if height < 8:
-                self.draw(1, 2, options[selected][0])
+                self.draw(1, 2, items[selected][0])
             self.screen.refresh()
-            key = self.screen.get_wch()
+            waiting = home and self.update.pending
+            if waiting:
+                self.screen.timeout(200)
+            try:
+                key = self.screen.get_wch()
+            except curses.error:
+                if waiting:
+                    continue
+                raise
+            finally:
+                if waiting:
+                    self.screen.timeout(-1)
             if key in (curses.KEY_UP, "k"):
-                selected = (selected - 1) % len(options)
+                selected = (selected - 1) % len(items)
             elif key in (curses.KEY_DOWN, "j"):
-                selected = (selected + 1) % len(options)
+                selected = (selected + 1) % len(items)
             elif key in ("\n", "\r", curses.KEY_ENTER):
                 return selected
             elif key in ("\x1b", "q"):
@@ -227,22 +201,48 @@ class Menu:
             self.notice(self.text("restored"), self.text("refresh"))
 
     def change_language(self):
-        choice = self.choose(self.text("language"), [("English", ()), ("Русский", ())],
-                             selected=self.language)
+        languages = self.translations.languages()
+        choices = ["system", *languages]
+        options = [(self.text("system_language"), ())]
+        options.extend((name, ()) for name in languages.values())
+        selected = choices.index(self.translations.preference)
+        choice = self.choose(self.text("language"), options, selected=selected)
         if choice is not None:
-            path = language_file()
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            theme.replace_file(path, b"ru\n" if choice else b"en\n", 0o600)
-            self.language = choice
+            self.translations.select(choices[choice])
 
-    def run(self):
+    def offer_update(self) -> bool:
+        revision = self.update.available
+        installed = self.update.installed
+        if not revision or not installed:
+            return False
+        title = f"{self.text('update_available')} · {installed[:7]} → {revision[:7]}"
+        options = [(self.text(key), ()) for key in ("update_install", "cancel")]
+        if self.choose(title, options, selected=1) != 0:
+            return False
+        self.start_screen(self.text("update_working"))
+        self.screen.refresh()
+        try:
+            updates.install_update(revision, installed)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            self.notice(self.text("update_failed"))
+            return False
+        return True
+
+    def run(self) -> bool:
         actions = (self.change_color, self.restore, self.change_language)
         selected = 0
         while True:
             options = [(self.text(key), ()) for key in ("edit", "history", "language", "exit")]
-            choice = self.choose(self.text("main"), options, selected=selected)
-            if choice is None or choice == len(actions):
-                return 0
+            choice = self.choose(self.text("main"), options, selected=selected, home=True)
+            if choice is None:
+                return False
+            if choice >= len(actions):
+                if choice != len(actions) or not self.update.available:
+                    return False
+                if self.offer_update():
+                    return True
+                selected = choice
+                continue
             selected = choice
             try:
                 actions[choice]()
@@ -251,15 +251,27 @@ class Menu:
 
 
 def run() -> int:
-    language = preferred_language()
+    translations = i18n.Translations()
     if not sys.stdin.isatty() or not sys.stdout.isatty():
-        print(MESSAGES["terminal"][language], file=sys.stderr)
+        print(translations.text("terminal"), file=sys.stderr)
         return 1
+    archive = Path(sys.argv[0]).resolve()
+    update = updates.UpdateCheck(updates.archive_revision(archive))
     try:
+        if locale.nl_langinfo(locale.CODESET) in ("ANSI_X3.4-1968", "US-ASCII"):
+            try:
+                locale.setlocale(locale.LC_CTYPE, "C.UTF-8")
+            except locale.Error:
+                pass
         curses.set_escdelay(50)
-        return curses.wrapper(lambda screen: Menu(screen, language).run())
+        restart = curses.wrapper(lambda screen: Menu(screen, translations, update).run())
     except KeyboardInterrupt:
         return 0
     except curses.error as error:
-        print(f'{MESSAGES["terminal"][language]} ({error})', file=sys.stderr)
+        print(f'{translations.text("terminal")} ({error})', file=sys.stderr)
         return 1
+    finally:
+        update.close()
+    if restart:
+        os.execv(sys.executable, [sys.executable, str(archive), "--interactive"])
+    return 0

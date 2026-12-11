@@ -13,3 +13,6 @@ surfaceloom = "surfaceloom.__main__:main"
 
 [tool.setuptools]
 packages = ["surfaceloom"]
+
+[tool.setuptools.package-data]
+surfaceloom = ["locales/*.json"]
