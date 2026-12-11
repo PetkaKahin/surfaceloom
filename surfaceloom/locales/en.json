@@ -38,5 +38,6 @@
   "popup_background": "Bar popup background",
   "notification_background": "Notification background",
   "catalog": "Theme catalog",
-  "empty_catalog": "The theme catalog is empty."
+  "empty_catalog": "The theme catalog is empty.",
+  "edit_hint": "Enter  Preview    Esc  Back"
 }

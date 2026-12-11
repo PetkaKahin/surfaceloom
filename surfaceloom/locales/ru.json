@@ -38,5 +38,6 @@
   "popup_background": "Фон всплывающих меню панели",
   "notification_background": "Фон уведомлений",
   "catalog": "Каталог тем",
-  "empty_catalog": "Каталог тем пуст."
+  "empty_catalog": "Каталог тем пуст.",
+  "edit_hint": "Enter  Предпросмотр    Esc  Назад"
 }
