@@ -49,7 +49,7 @@ class HyprlandProfileTest(unittest.TestCase):
             plugin.touch()
             compositor = HyprlandAdapter(Path(directory) / "hyprland.lua", plugin)
             for version, shaders, active, expected in (
-                ("1.2.0-sl2", "ready", True, False), (BUILD_VERSION, "failed", True, False),
+                ("1.2.0-sl3", "ready", True, False), (BUILD_VERSION, "failed", True, False),
                 (BUILD_VERSION, "pending", True, True), (BUILD_VERSION, "ready", True, True),
                 (BUILD_VERSION, "ready", False, False),
             ):
@@ -69,6 +69,7 @@ class HyprlandProfileTest(unittest.TestCase):
                 verify.return_value.returncode = 0
                 native = HyprlandAdapter(path).plan_appearance({}, opacity).after
                 private = HyprlandAdapter(path, path.parent / "hyprglass.so").plan_appearance({}, opacity).after
+                disabled = HyprlandAdapter(path).plan_appearance({}, {**opacity, "glass-blur": 0}).after
             self.assertIn(b"hl.plugin.load(glassPath)", private)
             for config in (private, native):
                 self.assertNotIn(b"edge_thickness_px", config)
@@ -79,6 +80,10 @@ class HyprlandProfileTest(unittest.TestCase):
                 self.assertIn(b'"omarchy-dock"', config)
                 self.assertIn(b'blur_popups = true, ignore_alpha = 0.32, xray = true', config)
                 self.assertIn(b'mask_mode = "contour"', config)
+                self.assertIn(b'blur_strength = 0.15', config)
+            self.assertIn(b'-- glass-blur = 0', disabled)
+            self.assertIn(b'blur_strength = 0,', disabled)
+            self.assertIn(b'enabled = false, variant = "kawase"', disabled)
 
     def test_native_client_blur_and_menu_mask_restore_together(self):
         item, = catalog.themes()

@@ -19,8 +19,8 @@ class TransparencyMenuTest(unittest.TestCase):
             menu = Mock()
             menu.text.side_effect = lambda key: key
             menu.translations.active_language.return_value = "ru"
-            # Start from a legacy shared value. Save opaque windows and clear menus, then cancel another edit.
-            menu.choose.side_effect = [0, 1, 0, 2, 20, 0, 0, 2, 9, 3, None]
+            # Start from a legacy shared value. Save transparency and blur independently, then cancel another edit.
+            menu.choose.side_effect = [0, 1, 12, 2, 20, 3, 14, 0, 0, 2, 9, 3, 2, 4, None]
             with (patch.dict(os.environ, XDG_STATE_HOME=str(root / "state")),
                   patch("surfaceloom.menu.adapters.discover", return_value=(compositor,)),
                   patch("surfaceloom.adapters.hyprland.subprocess.run") as verify,
@@ -28,8 +28,11 @@ class TransparencyMenuTest(unittest.TestCase):
                   patch.object(HyprlandAdapter, "verify_active", return_value=True)):
                 verify.return_value.returncode = 0
                 Menu.theme_catalog(menu)
-            self.assertEqual(compositor.saved_glass_opacity(), 1)
+            self.assertEqual(compositor.saved_glass_opacity(), 0.4)
             self.assertEqual(compositor.saved_glass_opacity(secondary=True), 0)
+            self.assertEqual(compositor.saved_glass_blur(), 70)
             self.assertIn("ignore_alpha = 0.001", compositor.path.read_text())
             picker_calls = [c for c in menu.choose.call_args_list if c.args[0] == "glass_choose_transparency"]
             self.assertEqual([c.kwargs["selected"] for c in picker_calls], [6, 6, 20])
+            blur_calls = [c for c in menu.choose.call_args_list if c.args[0] == "glass_choose_blur"]
+            self.assertEqual([c.kwargs["selected"] for c in blur_calls], [3, 14])

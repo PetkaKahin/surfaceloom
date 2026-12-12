@@ -18,6 +18,17 @@
 
 In nested Hyprland, opaque window pixels changed outside the menu and dock, while interior crops of both layers were byte-identical with and without that window beneath them. The XDG popup rendered over the menu. The managed upgrade from `1.2.0-sl1` to `1.2.0-sl3` and back passed. The active desktop then loaded `1.2.0-sl3` with shaders ready and both saved transparency settings at 100%.
 
+## 4. Blur control and render cost
+
+- [x] 4.1 Persist independent blur strength and build only the mip levels the material needs. Verify a saved 60% transparency with multiple blur values.
+- [x] 4.2 Keep menu and dock backdrop snapshots valid through foreground damage. Verify invalidation on a wallpaper repaint and compare capture, frame and power measurements on the active desktop.
+
+## Verification of blur controls and backdrop caching
+
+At 60% saved transparency, the nested menu's stripe contrast decreased from 0.059 at blur 0% to 0.003 at blur 60%. Zero blur generated no mip levels. Foreground-only redraws and window movement reused the X-ray snapshot, while repainting the wallpaper refreshed it.
+
+On the active 1920×1200 desktop, the repeated X-ray copies fell from about 29 per second to zero and layer resamples fell from about 40 per second to zero. A test window animated at 59.6 compositor frames per second on the same display. Battery readings were 6.4 W on an empty workspace, 8.6 W with a fresh idle Ghostty window, and 17.5 W with the original terminal visible while HyprGlass drawing was disabled. The original terminal workload still dominated the latter measurement.
+
 ## Verification of the first implementation
 
 The private build was installed, applied and rolled back through SurfaceLoom in a nested Hyprland 0.57.2 session on the Radeon 740M. A stationary window with changing client content hit the cache 22 times and captured no backdrop pixels. Checks covered three window sizes, a window partially off-screen, a contoured menu and an XDG popup.

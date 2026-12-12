@@ -15,7 +15,7 @@ class Theme:
     appearance: dict[str, int | float] = field(default_factory=dict)
     desktop: str | None = None
 
-    def with_glass(self, primary: float, secondary: float) -> "Theme":
+    def with_glass(self, primary: float, secondary: float, blur: int | None = None) -> "Theme":
         # A layer's alpha gives HyprGlass its contour. Preserve one alpha unit
         # at the clear endpoint so the whole card still refracts the backdrop.
         card_alpha = max(1 / 255, secondary)
@@ -23,6 +23,7 @@ class Theme:
             **self.appearance, "window-acrylic-opacity": primary, "glass-secondary-opacity": secondary,
             "menu-opacity": card_alpha, "popup-opacity": card_alpha,
             "menu-scrim-opacity": min(self.appearance.get("menu-scrim-opacity", 0), secondary / 4),
+            **({"glass-blur": blur} if blur is not None else {}),
         })
 
 

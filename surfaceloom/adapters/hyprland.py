@@ -27,7 +27,8 @@ class HyprlandAdapter:
     label: ClassVar[str] = "window_motion"
     fields: ClassVar[tuple[str, ...]] = ()
     appearance_fields: ClassVar[tuple[str, ...]] = (
-        "window-radius", "window-border-width", "window-acrylic-opacity", "glass-secondary-opacity", "window-open-ms", "window-close-ms", "layer-fade-ms",
+        "window-radius", "window-border-width", "window-acrylic-opacity", "glass-secondary-opacity", "glass-blur",
+        "window-open-ms", "window-close-ms", "layer-fade-ms",
     )
     reload_hint: ClassVar[str] = "refresh_hyprland"
     reload_command: ClassVar[tuple[str, ...]] = ("hyprctl", "reload")
@@ -64,6 +65,12 @@ class HyprlandAdapter:
             setting = re.search(r"^-- glass-background-opacity" + pattern, block[0], re.M)
             if setting:
                 return float(setting[1])
+        return None
+
+    def saved_glass_blur(self) -> int | None:
+        block = BLOCK.search(self.path.read_text(encoding="utf-8"))
+        if block and (setting := re.search(r"^-- glass-blur = (100|[0-9]{1,2})$", block[0], re.M)):
+            return int(setting[1])
         return None
 
     def verify_active(self, appearance: dict[str, int | float]) -> bool:
@@ -119,8 +126,10 @@ class HyprlandAdapter:
         if "window-acrylic-opacity" in values:
             opacity = values["window-acrylic-opacity"]
             secondary = values.get("glass-secondary-opacity", opacity)
+            blur = values.get("glass-blur", 15)
             mask = max(0.001, min(0.32, secondary / 2))
-            lines.extend((f"-- glass-background-opacity = {opacity:g}", f"-- glass-secondary-opacity = {secondary:g}"))
+            lines.extend((f"-- glass-background-opacity = {opacity:g}",
+                          f"-- glass-secondary-opacity = {secondary:g}", f"-- glass-blur = {blur}"))
 
             if self.plugin_path:
                 path_literal = json.dumps(str(self.plugin_path), ensure_ascii=False)
@@ -132,13 +141,15 @@ class HyprlandAdapter:
                     'end',
                 ))
             threshold = format(mask, "g")
+            native_size = min(12, round(2 + blur / 8))
+            native_enabled = str(blur > 0).lower()
             lines.extend((
                 'local focus = "rgba(8c829267)"',
                 'local idle = "rgba(59565d45)"',
                 'hl.config({ general = { col = { active_border = focus, inactive_border = idle } },',
                 '  group = { col = { border_active = focus, border_inactive = idle } },',
                 '  decoration = { shadow = { color = "rgba(00000050)" }, blur = {',
-                '    enabled = true, variant = "kawase", size = 4, passes = 2, popups = true,',
+                f'    enabled = {native_enabled}, variant = "kawase", size = {native_size}, passes = 2, popups = true,',
                 '    ignore_opacity = true, xray = false } } })',
                 'local menus = { "omarchy-menu", "omarchy-clipboard", "omarchy-emojis", "omarchy-bar", "omarchy-dock",'
                 '  "omarchy-keyboard-panel", "omarchy-network-qr", "omarchy-dock-apps", "omarchy-image-selector" }',
@@ -148,7 +159,8 @@ class HyprlandAdapter:
                 'end',
                 'local hg = hl.plugin.hyprglass',
                 'if hg and hg.preset and hg.layer then',
-                '  hg.preset("surfaceloom", { edge_height = 0, refraction_strength = 0, lens_distortion = 0,',
+                f'  hg.preset("surfaceloom", {{ blur_strength = {blur / 100:g}, edge_height = 0,',
+                '    refraction_strength = 0, lens_distortion = 0,',
                 '    chromatic_aberration = 0, fresnel_reflection = 0, fresnel_strength = 0,',
                 '    bevel_strength = 0, specular_strength = 0, focus_light = 0, frost = 0, self_sample = 0 })',
                 '  hg.preset("surfaceloom-menu", { inherits = "surfaceloom", xray = true })',

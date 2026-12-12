@@ -33,7 +33,23 @@ The managed Golden Gate material SHALL derive its sharp and blurred samples from
 - **WHEN** the compositor redraws a glass surface and its cached backdrop remains valid
 - **THEN** the glass pass uses the cached blur levels without repeating backdrop capture or blur generation
 
+#### Scenario: Foreground content changes under isolated shell glass
+
+- **WHEN** a terminal or upper shell layer repaints over a fixed wallpaper
+- **THEN** the menu, popup and dock reuse the cached desktop backdrop
+- **AND** moving, replacing or repainting a background or bottom layer invalidates the affected snapshot
+
 #### Scenario: The private renderer is unavailable
 
 - **WHEN** SurfaceLoom cannot use the private HyprGlass build on the current Hyprland installation
 - **THEN** Golden Gate uses a uniform native Kawase blur and retains the existing opacity settings
+
+### Requirement: Independent backdrop blur strength
+
+Golden Gate SHALL persist backdrop blur strength from 0 to 100 percent in five-percent steps independently of its two transparency controls.
+
+#### Scenario: Blur changes at a fixed transparency
+
+- **WHEN** a user sets transparency to 60 percent and changes backdrop blur
+- **THEN** the saved client fill opacity stays at 0.4 while the rendered backdrop blur changes
+- **AND** choosing zero skips blur level generation while retaining refraction on the managed material

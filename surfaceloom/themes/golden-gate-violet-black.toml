@@ -6,6 +6,7 @@ name = "Golden Gate · Violet Black"
 window-radius = 14
 window-border-width = 1
 window-acrylic-opacity = 0.75
+glass-blur = 15
 window-open-ms = 280
 window-close-ms = 165
 layer-fade-ms = 175
