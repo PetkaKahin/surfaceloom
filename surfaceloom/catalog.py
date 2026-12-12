@@ -1,7 +1,7 @@
 """Load the themes bundled with SurfaceLoom."""
 
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib.resources import files
 
 from .profile import read_appearance, read_colors
@@ -14,6 +14,16 @@ class Theme:
     descriptions: dict[str, str] = field(default_factory=dict)
     appearance: dict[str, int | float] = field(default_factory=dict)
     desktop: str | None = None
+
+    def with_glass(self, primary: float, secondary: float) -> "Theme":
+        # A layer's alpha gives HyprGlass its contour. Preserve one alpha unit
+        # at the clear endpoint so the whole card still refracts the backdrop.
+        card_alpha = max(1 / 255, secondary)
+        return replace(self, appearance={
+            **self.appearance, "window-acrylic-opacity": primary, "glass-secondary-opacity": secondary,
+            "menu-opacity": card_alpha, "popup-opacity": card_alpha,
+            "menu-scrim-opacity": min(self.appearance.get("menu-scrim-opacity", 0), secondary / 4),
+        })
 
 
 def themes() -> tuple[Theme, ...]:

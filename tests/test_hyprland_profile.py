@@ -25,8 +25,8 @@ class HyprlandProfileTest(unittest.TestCase):
                 edit, = plan.edits
                 self.assertEqual(edit.path, path)
                 self.assertIn(b'variant = "acrylic"', edit.after)
-                self.assertIn(b'popin 82%', edit.after)
-                self.assertIn(b'spring = "surfaceloomSpring"', edit.after)
+                self.assertIn(b'style = "gnomed"', edit.after)
+                self.assertNotIn(b'spring =', edit.after)
                 self.assertIn(b'bevel_angle = 315', edit.after)
                 self.assertIn(b'popups = { enabled = true, preset = "surfaceloom-menu"', edit.after)
                 self.assertIn(b'refraction = 38, bulb = 32', edit.after)
@@ -60,8 +60,8 @@ class HyprlandProfileTest(unittest.TestCase):
                 self.assertIn("background-opacity = 0.75", ghostty.path.read_text())
                 self.assertIn("background-blur = true", ghostty.path.read_text())
                 self.assertEqual(compositor.saved_glass_opacity(), 0.75)
-                self.assertIn("scrim-alpha = 0.16", shell.path.read_text())
-                self.assertIn("ignore_alpha = 0.32", compositor.path.read_text())
+                self.assertIn("scrim-alpha = 0.13", shell.path.read_text())
+                self.assertIn("ignore_alpha = 0.275", compositor.path.read_text())
                 self.assertFalse(editor.plan_catalog_theme(targets, item).changed)
                 history = theme.history()
                 batch = history[0]["batch_id"]

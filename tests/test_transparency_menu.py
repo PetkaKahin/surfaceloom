@@ -15,12 +15,12 @@ class TransparencyMenuTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             compositor = HyprlandAdapter(root / "hyprland.lua")
-            compositor.path.write_text("-- existing config\n")
+            compositor.path.write_text("-- BEGIN SurfaceLoom\n-- glass-background-opacity = 0.7\n-- END SurfaceLoom\n")
             menu = Mock()
             menu.text.side_effect = lambda key: key
             menu.translations.active_language.return_value = "ru"
-            # Select 10%, apply, reopen, choose 45% and cancel.
-            menu.choose.side_effect = [0, 1, 2, 0, 0, 1, 9, 2, None]
+            # Start from a legacy shared value. Save opaque windows and clear menus, then cancel another edit.
+            menu.choose.side_effect = [0, 1, 0, 2, 20, 0, 0, 2, 9, 3, None]
             with (patch.dict(os.environ, XDG_STATE_HOME=str(root / "state")),
                   patch("surfaceloom.menu.adapters.discover", return_value=(compositor,)),
                   patch("surfaceloom.adapters.hyprland.subprocess.run") as verify,
@@ -28,6 +28,8 @@ class TransparencyMenuTest(unittest.TestCase):
                   patch.object(HyprlandAdapter, "verify_active", return_value=True)):
                 verify.return_value.returncode = 0
                 Menu.theme_catalog(menu)
-            self.assertEqual(compositor.saved_glass_opacity(), 0.90)
+            self.assertEqual(compositor.saved_glass_opacity(), 1)
+            self.assertEqual(compositor.saved_glass_opacity(secondary=True), 0)
+            self.assertIn("ignore_alpha = 0.001", compositor.path.read_text())
             picker_calls = [c for c in menu.choose.call_args_list if c.args[0] == "glass_choose_transparency"]
-            self.assertEqual([c.kwargs["selected"] for c in picker_calls], [5, 2])
+            self.assertEqual([c.kwargs["selected"] for c in picker_calls], [6, 6, 20])

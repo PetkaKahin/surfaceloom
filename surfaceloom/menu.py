@@ -11,7 +11,6 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from queue import Empty, SimpleQueue
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from textwrap import wrap
@@ -208,33 +207,39 @@ class Menu:
             available = adapters.discover()
             compositor = next((a for a in available if isinstance(a, HyprlandAdapter)), None)
             glass_opacity = item.appearance.get("window-acrylic-opacity")
+            secondary = item.appearance.get("glass-secondary-opacity", glass_opacity)
             if compositor and glass_opacity is not None:
                 saved = compositor.saved_glass_opacity()
                 if saved is not None:
                     glass_opacity = saved
+                    secondary = compositor.saved_glass_opacity(secondary=True)
             while True:
                 if glass_opacity is not None:
-                    item = replace(item, appearance={**item.appearance, "window-acrylic-opacity": glass_opacity,
-                                                     "menu-opacity": glass_opacity, "popup-opacity": glass_opacity})
+                    item = themes[selected].with_glass(glass_opacity, secondary)
                 preview = editor.plan_catalog_theme(available, item)
                 if not preview.supported:
                     self.notice(self.text("no_surfaces"))
                     break
                 options = [(self.text("apply_theme"), ())]
                 if glass_opacity is not None:
-                    percent = round(100 * (1 - glass_opacity))
-                    options.append((self.text("glass_transparency").format(value=percent), ()))
+                    for key, opacity in (("glass_primary", glass_opacity), ("glass_secondary", secondary)):
+                        options.append((self.text(key).format(value=round(100 * (1 - opacity))), ()))
                 options.append((self.text("cancel"), ()))
                 swatches = (preview.before, preview.after) if preview.before or preview.after else None
                 action = self.choose(item.name, options, preview=swatches, show_codes=False)
-                if action == 1 and glass_opacity is not None:
-                    levels = list(range(0, 61, 5))
+                if action in (1, 2) and glass_opacity is not None:
+                    percent = round(100 * (1 - (glass_opacity if action == 1 else secondary)))
+                    levels = list(range(0, 101, 5))
                     choice = self.choose(self.text("glass_choose_transparency"),
                                          [(f"{level}%", ()) for level in levels],
                                          selected=min(range(len(levels)), key=lambda i: abs(levels[i] - percent)),
                                          detail=self.text("glass_transparency_help"))
                     if choice is not None:
-                        glass_opacity = round(1 - levels[choice] / 100, 2)
+                        opacity = round(1 - levels[choice] / 100, 2)
+                        if action == 1:
+                            glass_opacity = opacity
+                        else:
+                            secondary = opacity
                     continue
                 if action != 0:
                     break

@@ -27,7 +27,7 @@ class HyprlandAdapter:
     label: ClassVar[str] = "window_motion"
     fields: ClassVar[tuple[str, ...]] = ()
     appearance_fields: ClassVar[tuple[str, ...]] = (
-        "window-radius", "window-border-width", "window-acrylic-opacity", "window-open-ms", "window-close-ms", "layer-fade-ms",
+        "window-radius", "window-border-width", "window-acrylic-opacity", "glass-secondary-opacity", "window-open-ms", "window-close-ms", "layer-fade-ms",
     )
     reload_hint: ClassVar[str] = "refresh_hyprland"
     reload_command: ClassVar[tuple[str, ...]] = ("hyprctl", "reload")
@@ -53,10 +53,15 @@ class HyprlandAdapter:
             return cls(edit.path)
         return None
 
-    def saved_glass_opacity(self) -> float | None:
+    def saved_glass_opacity(self, *, secondary: bool = False) -> float | None:
         block = BLOCK.search(self.path.read_text(encoding="utf-8"))
         if block:
-            setting = re.search(r"^-- glass-background-opacity = (0(?:\.\d+)?|1)$", block[0], re.M)
+            pattern = r" = (0(?:\.\d+)?|1)$"
+            if secondary:
+                setting = re.search(r"^-- glass-secondary-opacity" + pattern, block[0], re.M)
+                if setting:
+                    return float(setting[1])
+            setting = re.search(r"^-- glass-background-opacity" + pattern, block[0], re.M)
             if setting:
                 return float(setting[1])
         return None
@@ -108,7 +113,10 @@ class HyprlandAdapter:
                          f'rounding = {values["window-radius"]} }})')
         if "window-acrylic-opacity" in values:
             opacity = values["window-acrylic-opacity"]
-            lines.append(f"-- glass-background-opacity = {opacity:g}")
+            secondary = values.get("glass-secondary-opacity", opacity)
+            mask = max(0.001, min(0.32, secondary / 2))
+            lines.extend((f"-- glass-background-opacity = {opacity:g}", f"-- glass-secondary-opacity = {secondary:g}"))
+
             if self.plugin_path:
                 path_literal = json.dumps(str(self.plugin_path), ensure_ascii=False)
                 lines.extend((
@@ -118,9 +126,10 @@ class HyprlandAdapter:
                     '  if cached then cached:close() hl.plugin.load(glassPath) end',
                     'end',
                 ))
+            threshold = format(mask, "g")
             lines.extend((
-                'local focus = { colors = { "rgba(b4a5bd78)", "rgba(e6deefbb)", "rgba(70677955)", "rgba(a699ad80)" }, angle = 128 }',
-                'local idle = "rgba(847d8c50)"',
+                'local focus = "rgba(8c829267)"',
+                'local idle = "rgba(59565d45)"',
                 'hl.config({ general = { col = { active_border = focus, inactive_border = idle } },',
                 '  group = { col = { border_active = focus, border_inactive = idle } },',
                 '  decoration = { shadow = { color = "rgba(00000050)" }, blur = {',
@@ -131,26 +140,28 @@ class HyprlandAdapter:
                 '  "omarchy-keyboard-panel", "omarchy-network-qr", "omarchy-dock-apps", "omarchy-image-selector" }',
                 'for _, ns in ipairs(menus) do',
                 '  hl.layer_rule({ name = "surfaceloom-" .. ns, match = { namespace = "^" .. ns .. "$" },',
-                '    blur = true, blur_popups = true, ignore_alpha = 0.32, xray = false })',
+                f'    blur = true, blur_popups = true, ignore_alpha = {mask:g}, xray = false }})',
                 'end',
                 'local hg = hl.plugin.hyprglass',
                 'if hg and hg.preset and hg.layer then',
                 '  hg.preset("surfaceloom", { blur_strength = 0.85, blur_iterations = 2,',
                 '    brightness = 1.18, adaptive_dim = 0.06, contrast = 1.0, saturation = 1.0,',
                 # The soft refraction branch tapers displacement to zero over three edge widths.
-                '    edge_height = 0, edge_thickness_px = 17, refraction_strength = 0.30, refraction_spread = 0,',
-                '    bevel_strength = 0.52, bevel_size = 1.0, bevel_angle = 315, bevel_shadow = 0.55,',
-                '    focus_light = 0.34, focus_light_color = 0xcbb2f4ff, specular_angle = 315,',
+                '    edge_height = 0, edge_thickness_px = 17, refraction_strength = 0.70, refraction_spread = 0,',
+                f'    bevel_strength = {1-opacity:.4f}, bevel_size = 1.0, bevel_angle = 315, bevel_shadow = 0.25,',
+                '    bevel_tint = 0.75, fresnel_tint = 1.0, focus_light = 0, specular_angle = 315,',
+                f'    fresnel_strength = {1-opacity:.4f}, specular_strength = {1.5*(1-opacity):.4f},',
                 '    chromatic_aberration = 0.08, tint_color = 0x16171c38 })',
-                '  hg.preset("surfaceloom-menu", { inherits = "surfaceloom", blur_strength = 0.72,',
-                '    edge_thickness_px = 10, refraction_strength = 0.18, focus_light = 0 })',
+                '  hg.preset("surfaceloom-menu", { inherits = "surfaceloom", blur_strength = 0.95,',
+                f'    bevel_strength = {1-secondary:.4f}, fresnel_strength = {1-secondary:.4f},',
+                f'    specular_strength = {1.5*(1-secondary):.4f}, edge_thickness_px = 12, refraction_strength = 0.52 }})',
                 '  hl.window_rule({ name = "surfaceloom-terminal-glass",',
                 r'    match = { class = [[^(com\.mitchellh\.ghostty|org\.surfaceloom\.Glass|kitty|Alacritty|foot)$]] },',
                 '    tag = "+hyprglass_preset_surfaceloom" })',
                 '  hg.config({ layers = { enabled = true, popups = { enabled = true, preset = "surfaceloom-menu",'
-                '    mask_mode = "contour", mask_threshold = 0.24 } } })',
+                '    mask_mode = "contour", mask_threshold = ' + threshold + ' } } })',
                 '  for _, ns in ipairs(menus) do',
-                '    hg.layer(ns, { preset = "surfaceloom-menu", mask_mode = "contour", mask_threshold = 0.32 })',
+                '    hg.layer(ns, { preset = "surfaceloom-menu", mask_mode = "contour", mask_threshold = ' + threshold + ' })',
                 '  end',
                 'end',
                 'hl.window_rule({ name = "surfaceloom-ghostty-alpha",',
@@ -162,7 +173,6 @@ class HyprlandAdapter:
 
         if any(field in values for field in ("window-open-ms", "window-close-ms", "layer-fade-ms")):
             lines.extend((
-                'hl.curve("surfaceloomSpring", { type = "spring", mass = 1, stiffness = 330, damping = 28 })',
                 'hl.curve("surfaceloomOpen", { type = "bezier", points = {{0.16, 1}, {0.30, 1}} })',
                 'hl.curve("surfaceloomClose", { type = "bezier", points = {{0.4, 0}, {0.85, 0.6}} })',
             ))
@@ -171,12 +181,12 @@ class HyprlandAdapter:
                          'match = { namespace = "^(omarchy-menu|omarchy-emojis|omarchy-clipboard|omarchy-keyboard-panel|omarchy-dock-apps|omarchy-image-selector)$" }, '
                          'no_anim = false, animation = "popin 88%" })')
         for field, leaf, curve, style in (
-            ("window-open-ms", "windowsIn", "Open", "popin 82%"),
+            ("window-open-ms", "windowsIn", "Open", "gnomed"),
             ("window-open-ms", "fadeIn", "Open", None),
-            ("window-open-ms", "windowsMove", "Spring", None),
+            ("window-open-ms", "windowsMove", "Open", None),
             ("window-open-ms", "workspaces", "Open", "slidefade 15%"),
             ("window-open-ms", "border", "Open", None),
-            ("window-close-ms", "windowsOut", "Close", "popin 89%"),
+            ("window-close-ms", "windowsOut", "Close", "gnomed"),
             ("window-close-ms", "fadeOut", "Close", None),
             ("layer-fade-ms", "layersIn", "Open", "popin 88%"),
             ("layer-fade-ms", "layersOut", "Close", "popin 93%"),
@@ -191,10 +201,7 @@ class HyprlandAdapter:
             args = f'leaf = "{leaf}", enabled = {str(duration > 0).lower()}'
             if duration:
                 args += f', speed = {duration / 100:g}'
-                if leaf in ("windowsIn", "layersIn", "windowsMove"):
-                    args += ', spring = "surfaceloomSpring"'
-                else:
-                    args += f', bezier = "surfaceloom{curve}"'
+                args += f', bezier = "surfaceloom{curve}"'
                 if style:
                     args += f', style = "{style}"'
             lines.append(f"hl.animation({{ {args} }})")

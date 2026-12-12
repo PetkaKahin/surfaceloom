@@ -9,9 +9,10 @@ window-acrylic-opacity = 0.75
 window-open-ms = 280
 window-close-ms = 165
 layer-fade-ms = 175
-menu-scrim-opacity = 0.16
-menu-opacity = 0.75
-popup-opacity = 0.75
+menu-scrim-opacity = 0.13
+glass-secondary-opacity = 0.55
+menu-opacity = 0.55
+popup-opacity = 0.55
 
 [terminal]
 background = "#17181C"
@@ -23,5 +24,5 @@ background = "#191A20"
 background = "#191A20"
 
 [description]
-en = "Dark glass in Ghostty and Omarchy menus, with a refractive rim, a violet focus highlight and a spring on opening."
-ru = "Тёмное стекло в Ghostty и меню Omarchy. Кромка преломляет фон, при фокусе появляется сиреневый блик, при открытии — мягкая пружина."
+en = "Dark glass in Ghostty and Omarchy menus, with a refractive rim, a fine reflective edge and a vertical opening motion."
+ru = "Тёмное стекло в Ghostty и меню Omarchy. Кромка преломляет фон, на прозрачном стекле появляется блик, окна раскрываются по высоте."
