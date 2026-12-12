@@ -57,8 +57,9 @@ class HyprlandProfileTest(unittest.TestCase):
                 verify.return_value.returncode = 0
                 plan = editor.plan_catalog_theme(targets, item)
                 theme.apply_theme(plan.edits, item.name)
-                self.assertIn("background-opacity = 0.56", ghostty.path.read_text())
+                self.assertIn("background-opacity = 0.75", ghostty.path.read_text())
                 self.assertIn("background-blur = true", ghostty.path.read_text())
+                self.assertEqual(compositor.saved_glass_opacity(), 0.75)
                 self.assertIn("scrim-alpha = 0.16", shell.path.read_text())
                 self.assertIn("ignore_alpha = 0.32", compositor.path.read_text())
                 self.assertFalse(editor.plan_catalog_theme(targets, item).changed)

@@ -3,15 +3,15 @@ desktop = "hyprland"
 name = "Golden Gate · Violet Black"
 
 [appearance]
-window-radius = 20
+window-radius = 14
 window-border-width = 1
-window-acrylic-opacity = 0.56
+window-acrylic-opacity = 0.75
 window-open-ms = 280
 window-close-ms = 165
 layer-fade-ms = 175
 menu-scrim-opacity = 0.16
-menu-opacity = 0.48
-popup-opacity = 0.48
+menu-opacity = 0.75
+popup-opacity = 0.75
 
 [terminal]
 background = "#17181C"

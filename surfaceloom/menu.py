@@ -11,6 +11,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from queue import Empty, SimpleQueue
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from textwrap import wrap
@@ -205,22 +206,40 @@ class Menu:
             selected = choice
             item = themes[choice]
             available = adapters.discover()
-            preview = editor.plan_catalog_theme(available, item)
-            if not preview.supported:
-                self.notice(self.text("no_surfaces"))
-                continue
-            glass_opacity = item.appearance.get("window-acrylic-opacity")
             compositor = next((a for a in available if isinstance(a, HyprlandAdapter)), None)
-            plugin = compositor.plugin_path if compositor and glass_opacity is not None else None
-            build_glass = plugin is not None and not plugin.is_file()
-            if not preview.changed and not build_glass:
-                self.applied_theme(self.text("theme_already").format(name=item.name), glass_opacity)
-                continue
-            detail = self.text("theme_supported").format(count=preview.supported, total=len(item.colors) + len(item.appearance))
-            options = [(self.text(key), ()) for key in ("apply_theme", "cancel")]
-            swatches = (preview.before, preview.after) if preview.before or preview.after else None
-            if self.choose(item.name, options, preview=swatches,
-                           detail=detail, show_codes=False) == 0:
+            glass_opacity = item.appearance.get("window-acrylic-opacity")
+            if compositor and glass_opacity is not None:
+                saved = compositor.saved_glass_opacity()
+                if saved is not None:
+                    glass_opacity = saved
+            while True:
+                if glass_opacity is not None:
+                    item = replace(item, appearance={**item.appearance, "window-acrylic-opacity": glass_opacity,
+                                                     "menu-opacity": glass_opacity, "popup-opacity": glass_opacity})
+                preview = editor.plan_catalog_theme(available, item)
+                if not preview.supported:
+                    self.notice(self.text("no_surfaces"))
+                    break
+                options = [(self.text("apply_theme"), ())]
+                if glass_opacity is not None:
+                    percent = round(100 * (1 - glass_opacity))
+                    options.append((self.text("glass_transparency").format(value=percent), ()))
+                options.append((self.text("cancel"), ()))
+                swatches = (preview.before, preview.after) if preview.before or preview.after else None
+                action = self.choose(item.name, options, preview=swatches, show_codes=False)
+                if action == 1 and glass_opacity is not None:
+                    levels = list(range(0, 61, 5))
+                    choice = self.choose(self.text("glass_choose_transparency"),
+                                         [(f"{level}%", ()) for level in levels],
+                                         selected=min(range(len(levels)), key=lambda i: abs(levels[i] - percent)),
+                                         detail=self.text("glass_transparency_help"))
+                    if choice is not None:
+                        glass_opacity = round(1 - levels[choice] / 100, 2)
+                    continue
+                if action != 0:
+                    break
+                plugin = compositor.plugin_path if compositor and glass_opacity is not None else None
+                build_glass = plugin is not None and not plugin.is_file()
                 build_hint = ()
                 if build_glass:
                     try:
@@ -229,12 +248,16 @@ class Menu:
                         build_hint = ("glass_fallback",)
                 theme.apply_theme(preview.edits, item.name)
                 changed = preview.targets
-                if build_glass and compositor not in changed:
+                if compositor and compositor not in changed:
                     changed = (*changed, compositor)
                 hints = (*build_hint, *editor.refresh(changed))
+                if compositor and not compositor.verify_active(item.appearance):
+                    self.notice(self.text("glass_reload_failed"))
+                    break
                 self.applied_theme(self.text("theme_applied").format(name=item.name),
                                    glass_opacity if not hints else None,
                                    *(self.text(hint) for hint in hints))
+                break
 
     def prepare_glass(self, plugin: Path):
         stages = SimpleQueue()

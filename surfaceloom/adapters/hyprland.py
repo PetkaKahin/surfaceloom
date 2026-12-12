@@ -53,6 +53,29 @@ class HyprlandAdapter:
             return cls(edit.path)
         return None
 
+    def saved_glass_opacity(self) -> float | None:
+        block = BLOCK.search(self.path.read_text(encoding="utf-8"))
+        if block:
+            setting = re.search(r"^-- glass-background-opacity = (0(?:\.\d+)?|1)$", block[0], re.M)
+            if setting:
+                return float(setting[1])
+        return None
+
+    def verify_active(self, appearance: dict[str, int | float]) -> bool:
+        try:
+            errors = subprocess.check_output(["hyprctl", "configerrors"], text=True, timeout=3)
+            if errors.strip():
+                return False
+            for field, option in (("window-border-width", "general:border_size"),
+                                  ("window-radius", "decoration:rounding")):
+                if field in appearance:
+                    result = subprocess.check_output(["hyprctl", "-j", "getoption", option], timeout=3)
+                    if json.loads(result).get("int") != appearance[field]:
+                        return False
+            return True
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return False
+
     def colors(self, content: bytes | None, field: str | None = None) -> tuple[str, ...]:
         return ()
 
@@ -79,7 +102,13 @@ class HyprlandAdapter:
             if field in values:
                 group, option = key.split(".")
                 lines.append(f"hl.config({{ {group} = {{ {option} = {values[field]} }} }})")
+        if "window-radius" in values:
+            lines.append('hl.window_rule({ name = "surfaceloom-app-corners", '
+                         'match = { class = ".+", fullscreen = false }, '
+                         f'rounding = {values["window-radius"]} }})')
         if "window-acrylic-opacity" in values:
+            opacity = values["window-acrylic-opacity"]
+            lines.append(f"-- glass-background-opacity = {opacity:g}")
             if self.plugin_path:
                 path_literal = json.dumps(str(self.plugin_path), ensure_ascii=False)
                 lines.extend((
@@ -90,8 +119,8 @@ class HyprlandAdapter:
                     'end',
                 ))
             lines.extend((
-                'local focus = "rgba(9783ab78)"',
-                'local idle = "rgba(756f7a55)"',
+                'local focus = { colors = { "rgba(b4a5bd78)", "rgba(e6deefbb)", "rgba(70677955)", "rgba(a699ad80)" }, angle = 128 }',
+                'local idle = "rgba(847d8c50)"',
                 'hl.config({ general = { col = { active_border = focus, inactive_border = idle } },',
                 '  group = { col = { border_active = focus, border_inactive = idle } },',
                 '  decoration = { shadow = { color = "rgba(00000050)" }, blur = {',
@@ -106,14 +135,14 @@ class HyprlandAdapter:
                 'end',
                 'local hg = hl.plugin.hyprglass',
                 'if hg and hg.preset and hg.layer then',
-                '  hg.preset("surfaceloom", { blur_strength = 0.62, blur_iterations = 2,',
+                '  hg.preset("surfaceloom", { blur_strength = 0.85, blur_iterations = 2,',
                 '    brightness = 1.18, adaptive_dim = 0.06, contrast = 1.0, saturation = 1.0,',
                 # The soft refraction branch tapers displacement to zero over three edge widths.
                 '    edge_height = 0, edge_thickness_px = 17, refraction_strength = 0.30, refraction_spread = 0,',
                 '    bevel_strength = 0.52, bevel_size = 1.0, bevel_angle = 315, bevel_shadow = 0.55,',
                 '    focus_light = 0.34, focus_light_color = 0xcbb2f4ff, specular_angle = 315,',
                 '    chromatic_aberration = 0.08, tint_color = 0x16171c38 })',
-                '  hg.preset("surfaceloom-menu", { inherits = "surfaceloom", blur_strength = 0.5,',
+                '  hg.preset("surfaceloom-menu", { inherits = "surfaceloom", blur_strength = 0.72,',
                 '    edge_thickness_px = 10, refraction_strength = 0.18, focus_light = 0 })',
                 '  hl.window_rule({ name = "surfaceloom-terminal-glass",',
                 r'    match = { class = [[^(com\.mitchellh\.ghostty|org\.surfaceloom\.Glass|kitty|Alacritty|foot)$]] },',
@@ -124,6 +153,8 @@ class HyprlandAdapter:
                 '    hg.layer(ns, { preset = "surfaceloom-menu", mask_mode = "contour", mask_threshold = 0.32 })',
                 '  end',
                 'end',
+                'hl.window_rule({ name = "surfaceloom-ghostty-alpha",',
+                r'  match = { class = [[^com\.mitchellh\.ghostty$]] }, opacity = "1 override 1 override 1 override" })',
                 'hl.window_rule({ name = "surfaceloom-glass-preview", match = { class = [[^org\\.surfaceloom\\.Glass$]] },',
                 '  float = true, center = true, size = {"monitor_w * 0.68", "monitor_h * 0.52"},',
                 '  no_blur = false, opacity = "1 override 1 override 1 override" })',
@@ -142,6 +173,8 @@ class HyprlandAdapter:
         for field, leaf, curve, style in (
             ("window-open-ms", "windowsIn", "Open", "popin 82%"),
             ("window-open-ms", "fadeIn", "Open", None),
+            ("window-open-ms", "windowsMove", "Spring", None),
+            ("window-open-ms", "workspaces", "Open", "slidefade 15%"),
             ("window-open-ms", "border", "Open", None),
             ("window-close-ms", "windowsOut", "Close", "popin 89%"),
             ("window-close-ms", "fadeOut", "Close", None),
@@ -158,7 +191,7 @@ class HyprlandAdapter:
             args = f'leaf = "{leaf}", enabled = {str(duration > 0).lower()}'
             if duration:
                 args += f', speed = {duration / 100:g}'
-                if leaf in ("windowsIn", "layersIn"):
+                if leaf in ("windowsIn", "layersIn", "windowsMove"):
                     args += ', spring = "surfaceloomSpring"'
                 else:
                     args += f', bezier = "surfaceloom{curve}"'
