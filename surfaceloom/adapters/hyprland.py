@@ -77,6 +77,11 @@ class HyprlandAdapter:
                     result = subprocess.check_output(["hyprctl", "-j", "getoption", option], timeout=3)
                     if json.loads(result).get("int") != appearance[field]:
                         return False
+            if "window-acrylic-opacity" in appearance and self.plugin_path and self.plugin_path.is_file():
+                result = subprocess.check_output(["hyprctl", "-j", "hyprglass", "status"], timeout=3)
+                status = json.loads(result)
+                return (status.get("version") == hyprglass.BUILD_VERSION and status.get("active") is True
+                        and status.get("shaders") in ("pending", "ready"))
             return True
         except (OSError, ValueError, subprocess.SubprocessError):
             return False
@@ -146,19 +151,19 @@ class HyprlandAdapter:
                 'if hg and hg.preset and hg.layer then',
                 '  hg.preset("surfaceloom", { blur_strength = 0.85, blur_iterations = 2,',
                 '    brightness = 1.18, adaptive_dim = 0.06, contrast = 1.0, saturation = 1.0,',
-                # The soft refraction branch tapers displacement to zero over three edge widths.
-                '    edge_height = 0, edge_thickness_px = 17, refraction_strength = 0.70, refraction_spread = 0,',
+                '    edge_height = 0, edge_thickness_px = 36, refraction_strength = 0.70, refraction_spread = 0,',
                 f'    bevel_strength = {1-opacity:.4f}, bevel_size = 1.0, bevel_angle = 315, bevel_shadow = 0.25,',
                 '    bevel_tint = 0.75, fresnel_tint = 1.0, focus_light = 0, specular_angle = 315,',
                 f'    fresnel_strength = {1-opacity:.4f}, specular_strength = {1.5*(1-opacity):.4f},',
                 '    chromatic_aberration = 0.08, tint_color = 0x16171c38 })',
                 '  hg.preset("surfaceloom-menu", { inherits = "surfaceloom", blur_strength = 0.95,',
                 f'    bevel_strength = {1-secondary:.4f}, fresnel_strength = {1-secondary:.4f},',
-                f'    specular_strength = {1.5*(1-secondary):.4f}, edge_thickness_px = 12, refraction_strength = 0.52 }})',
+                f'    specular_strength = {1.5*(1-secondary):.4f}, edge_thickness_px = 24, refraction_strength = 0.52 }})',
                 '  hl.window_rule({ name = "surfaceloom-terminal-glass",',
                 r'    match = { class = [[^(com\.mitchellh\.ghostty|org\.surfaceloom\.Glass|kitty|Alacritty|foot)$]] },',
                 '    tag = "+hyprglass_preset_surfaceloom" })',
-                '  hg.config({ layers = { enabled = true, popups = { enabled = true, preset = "surfaceloom-menu",'
+                '  hg.config({ windows = { live_resample_fps = 0 }, layers = { enabled = true, live_resample_fps = 0,'
+                '    popups = { enabled = true, preset = "surfaceloom-menu",'
                 '    mask_mode = "contour", mask_threshold = ' + threshold + ' } } })',
                 '  for _, ns in ipairs(menus) do',
                 '    hg.layer(ns, { preset = "surfaceloom-menu", mask_mode = "contour", mask_threshold = ' + threshold + ' })',
@@ -173,7 +178,7 @@ class HyprlandAdapter:
 
         if any(field in values for field in ("window-open-ms", "window-close-ms", "layer-fade-ms")):
             lines.extend((
-                'hl.curve("surfaceloomOpen", { type = "bezier", points = {{0.16, 1}, {0.30, 1}} })',
+                'hl.curve("surfaceloomOpen", { type = "bezier", points = {{0.25, 0.65}, {0.32, 1}} })',
                 'hl.curve("surfaceloomClose", { type = "bezier", points = {{0.4, 0}, {0.85, 0.6}} })',
             ))
         if values.get("layer-fade-ms", 0) > 0:

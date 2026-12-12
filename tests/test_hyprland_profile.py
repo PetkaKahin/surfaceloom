@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,6 +30,9 @@ class HyprlandProfileTest(unittest.TestCase):
                 self.assertNotIn(b'spring =', edit.after)
                 self.assertIn(b'bevel_angle = 315', edit.after)
                 self.assertIn(b'popups = { enabled = true, preset = "surfaceloom-menu"', edit.after)
+                self.assertIn(b'windows = { live_resample_fps = 0 }', edit.after)
+                self.assertIn(b'layers = { enabled = true, live_resample_fps = 0', edit.after)
+                self.assertNotIn(b'force_live_resample', edit.after)
                 self.assertIn(b'refraction = 38, bulb = 32', edit.after)
                 self.assertIn(b'surfaceloom-glass-preview', edit.after)
                 self.assertNotIn(b'dolphin', edit.after)
@@ -37,6 +41,22 @@ class HyprlandProfileTest(unittest.TestCase):
                 self.assertFalse(editor.plan_theme((adapter, qt), item.colors, item.appearance).changed)
                 self.assertEqual(path.read_text().count(BEGIN), 1)
                 verify.assert_called_once()
+
+    def test_managed_glass_reload_checks_the_active_renderer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin = Path(directory) / "hyprglass.so"
+            plugin.touch()
+            compositor = HyprlandAdapter(Path(directory) / "hyprland.lua", plugin)
+            for version, shaders, active, expected in (
+                ("1.2.0", "ready", True, False), ("1.2.0-sl1", "failed", True, False),
+                ("1.2.0-sl1", "pending", True, True), ("1.2.0-sl1", "ready", True, True),
+                ("1.2.0-sl1", "ready", False, False),
+            ):
+                status = json.dumps(dict(version=version, shaders=shaders, active=active))
+                with self.subTest(version=version, shaders=shaders, active=active), patch(
+                    "subprocess.check_output", side_effect=["", status]
+                ):
+                    self.assertEqual(compositor.verify_active({"window-acrylic-opacity": 0.75}), expected)
 
     def test_native_client_blur_and_menu_mask_restore_together(self):
         item, = catalog.themes()

@@ -1,0 +1,205 @@
+diff --git a/src/GlassDecoration.cpp b/src/GlassDecoration.cpp
+index 94759b8..790980a 100644
+--- a/src/GlassDecoration.cpp
++++ b/src/GlassDecoration.cpp
+@@ -577,7 +577,7 @@ void CGlassDecoration::renderPass(Render::CRenderContext& ctx, PHLMONITOR monito
+             float blurStrength   = resolvePresetFloat(resolveContext, &SPresetValues::blurStrength, &SOverridableConfig::blurStrength);
+             int downscale        = blurStrength >= GlassRenderer::BLUR_DOWNSCALE_THRESHOLD ? GlassRenderer::BLUR_DOWNSCALE_MAX : 1;
+
+-            GlassRenderer::sampleBackground(ctx, m_sampleFramebuffer, xray ? snapshot : source, windowBox, m_sampleMap, downscale);
++            GlassRenderer::sampleGlassBackdrop(ctx, m_sampleFramebuffer, xray ? snapshot : source, windowBox, m_sampleMap, downscale, preset);
+
+             // Only here, on a real (non-cached) sample: blending onto a cache-hit
+             // frame would double-composite our own content over an already-blurred FBO.
+diff --git a/src/GlassLayerSurface.cpp b/src/GlassLayerSurface.cpp
+index 9f2f9dc..9224fe6 100644
+--- a/src/GlassLayerSurface.cpp
++++ b/src/GlassLayerSurface.cpp
+@@ -494,7 +494,7 @@ void CGlassLayerSurface::sampleAndRedirect(Render::CRenderContext& ctx, PHLMONIT
+         float blurStrength   = resolvePresetFloat(resolveContext, &SPresetValues::blurStrength, &SOverridableConfig::blurStrength);
+         int downscale        = blurStrength >= GlassRenderer::BLUR_DOWNSCALE_THRESHOLD ? GlassRenderer::BLUR_DOWNSCALE_MAX : 1;
+
+-        GlassRenderer::sampleBackground(ctx, m_sampleFramebuffer, xray ? snapshot : source, sampleBox, m_sampleMap, downscale);
++        GlassRenderer::sampleGlassBackdrop(ctx, m_sampleFramebuffer, xray ? snapshot : source, sampleBox, m_sampleMap, downscale, preset);
+         // only here: a deferred or cached frame keeps compositing the old texture
+         m_cachedRegionSampleBox = regionSampleBox;
+         m_sampledPixelBox       = *layerBox;
+diff --git a/src/GlassRenderer.cpp b/src/GlassRenderer.cpp
+index 0a3a19e..9e1b27a 100644
+--- a/src/GlassRenderer.cpp
++++ b/src/GlassRenderer.cpp
+@@ -202,6 +202,20 @@ void sampleBackground(Render::CRenderContext& ctx, SP<Render::IFramebuffer>& sam
+                       GL_COLOR_BUFFER_BIT, GL_LINEAR);
+ }
+
++// Keep the full-resolution padded source for the curved rim. The usual sample
++// can still be downscaled and blurred in place for the flat interior.
++void sampleGlassBackdrop(Render::CRenderContext& ctx, SP<Render::IFramebuffer>& sample,
++                        SP<Render::IFramebuffer> source, CBox box, SSampleMap& map,
++                        int downscale, const std::string& preset) {
++    auto sharp = std::move(map.sharpBackdrop);
++    sampleBackground(ctx, sample, source, box, map, downscale);
++    if (preset == "surfaceloom" || preset == "surfaceloom-menu") {
++        SSampleMap sharpMap;
++        sampleBackground(ctx, sharp, source, box, sharpMap, 1);
++        map.sharpBackdrop = std::move(sharp);
++    }
++}
++
+ void blendOwnContent(Render::CRenderContext& ctx, SP<Render::IFramebuffer>& sampleFramebuffer, PHLWINDOW window,
+                       PHLMONITOR monitor, const CBox& box, const SSampleMap& map, float amount, float cornerRadius, float roundingPower) {
+     if (amount <= 0.0f || !sampleFramebuffer || !window || !monitor)
+@@ -539,6 +553,14 @@ void applyGlassEffect(Render::CRenderContext& ctx,
+
+     shader->setUniformMatrix3fv(SHADER_PROJ, 1, GL_FALSE, glMatrix.getMatrix());
+     shader->setUniformInt(SHADER_TEX, 0);
++    const bool sharpRim = sampleMap.sharpBackdrop && sampleMap.sharpBackdrop->getTexture();
++    glUniform1i(uniforms.useSharpRim, sharpRim);
++    glUniform1i(uniforms.sharpBackdrop, 4);
++    if (sharpRim) {
++        g_pHyprOpenGL->setActiveTexture(GL_TEXTURE4);
++        sampleMap.sharpBackdrop->getTexture()->bind();
++        g_pHyprOpenGL->setActiveTexture(GL_TEXTURE0);
++    }
+
+     const auto fullSize = Vector2D(box.width, box.height);
+     shader->setUniformFloat2(SHADER_FULL_SIZE,
+@@ -575,10 +597,16 @@ void applyGlassEffect(Render::CRenderContext& ctx,
+
+     const auto  monitor            = ctx.m_data.pMonitor.lock();
+     const float monitorScale       = monitor && monitor->m_scale > 0.0f ? monitor->m_scale : 1.0f;
+-    const float edgeThicknessValue = effectiveEdgeThickness(
++    float edgeThicknessValue = effectiveEdgeThickness(
+         resolvePresetFloat(resolveContext, &SPresetValues::edgeThickness, &SOverridableConfig::edgeThickness),
+         resolvePresetFloat(resolveContext, &SPresetValues::edgeThicknessPx, &SOverridableConfig::edgeThicknessPx),
+         monitorScale, minDimensionPx);
++    if (sharpRim && minDimensionPx > 0.0f) {
++        // A traced layer uses a shorter reference length in the shader. Convert
++        // physical rim width into those units after measuring the surface.
++        const float shortSide = static_cast<float>(std::min(glassBoxSizePx.x, glassBoxSizePx.y));
++        edgeThicknessValue = std::min(edgeThicknessValue, 0.09f * shortSide / minDimensionPx);
++    }
+     const float lensDistortionValue = resolvePresetFloat(resolveContext, &SPresetValues::lensDistortion, &SOverridableConfig::lensDistortion);
+     // Epsilon guard matches the shader's own degenerate-size behaviour (bezelWidthPx == 0 would divide by zero).
+     glUniform1f(uniforms.invBezelWidthPx, 1.0f / std::max(edgeThicknessValue * minDimensionPx, 1e-4f));
+@@ -716,6 +744,11 @@ void applyGlassEffect(Render::CRenderContext& ctx,
+     CBox damageExtents = ctx.m_data.damage.copy().intersect(box).getExtents();
+     g_pHyprOpenGL->scissor(ctx, damageExtents.w > 0 && damageExtents.h > 0 ? damageExtents : box, ctx.m_data.transformDamage);
+     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++    if (sharpRim) {
++        g_pHyprOpenGL->setActiveTexture(GL_TEXTURE4);
++        sampleMap.sharpBackdrop->getTexture()->unbind();
++        g_pHyprOpenGL->setActiveTexture(GL_TEXTURE0);
++    }
+     g_pHyprOpenGL->scissor(ctx, nullptr);
+ }
+
+diff --git a/src/GlassRenderer.hpp b/src/GlassRenderer.hpp
+index ac21660..7170d17 100644
+--- a/src/GlassRenderer.hpp
++++ b/src/GlassRenderer.hpp
+@@ -139,6 +139,7 @@ struct SMaskInfo {
+ // whatever the box's size or position: a box crossing a framebuffer edge keeps its sample
+ // framebuffer. Only the part of the box on the framebuffer, padded, is read into it.
+ struct SSampleMap {
++    SP<Render::IFramebuffer> sharpBackdrop;
+     int   fullWidth = 1, fullHeight = 1;              // sampled rect, framebuffer pixels
+     int   width = 1, height = 1;                      // sample framebuffer size
+     int   srcX0 = 0, srcY0 = 0, srcX1 = 1, srcY1 = 1; // sampled rect in source pixels, (srcX0, srcY0) lands on sample (0, 0)
+@@ -167,6 +168,10 @@ struct SSampleMap {
+ void sampleBackground(Render::CRenderContext& ctx, SP<Render::IFramebuffer>& sampleFramebuffer,
+                        SP<Render::IFramebuffer> sourceFramebuffer, CBox box, SSampleMap& outMap, int downscale = 1);
+
++void sampleGlassBackdrop(Render::CRenderContext& ctx, SP<Render::IFramebuffer>& sample,
++                        SP<Render::IFramebuffer> source, CBox box, SSampleMap& map,
++                        int downscale, const std::string& preset);
++
+ // Draws the window's own committed surfaces over the sampled background, so the
+ // blur that follows works on a mix of the desktop and the window's own content.
+ // box and map: the framebuffer-space box sampleBackground() was given and the map it wrote.
+diff --git a/src/ShaderManager.cpp b/src/ShaderManager.cpp
+index 68ed282..eba3de7 100644
+--- a/src/ShaderManager.cpp
++++ b/src/ShaderManager.cpp
+@@ -37,6 +37,8 @@ bool CShaderManager::compileGlassProgram(SGlassProgram& glass, GlassFeatureMask
+     glassUniforms.glassOpacity        = glGetUniformLocation(program, "glassOpacity");
+     glassUniforms.edgeThickness       = glGetUniformLocation(program, "edgeThickness");
+     glassUniforms.invBezelWidthPx     = glGetUniformLocation(program, "invBezelWidthPx");
++    glassUniforms.sharpBackdrop = glGetUniformLocation(program, "sharpBackdrop");
++    glassUniforms.useSharpRim = glGetUniformLocation(program, "useSharpRim");
+     glassUniforms.texUVOffset         = glGetUniformLocation(program, "texUVOffset");
+     glassUniforms.texUVScale          = glGetUniformLocation(program, "texUVScale");
+     glassUniforms.tintColor           = glGetUniformLocation(program, "tintColor");
+diff --git a/src/ShaderManager.hpp b/src/ShaderManager.hpp
+index 4f22892..a578abb 100644
+--- a/src/ShaderManager.hpp
++++ b/src/ShaderManager.hpp
+@@ -16,6 +16,7 @@ struct SGlassUniforms {
+     GLint glassOpacity = -1;
+     GLint edgeThickness = -1;
+     GLint invBezelWidthPx = -1;
++    GLint sharpBackdrop = -1, useSharpRim = -1;
+     GLint texUVOffset = -1;
+     GLint texUVScale = -1;
+     GLint tintColor = -1;
+diff --git a/src/Shaders.hpp b/src/Shaders.hpp
+index 66ce430..2a7fcea 100644
+--- a/src/Shaders.hpp
++++ b/src/Shaders.hpp
+@@ -31,6 +31,8 @@ precision highp float;
+  */
+
+ uniform sampler2D tex;
++uniform sampler2D sharpBackdrop;
++uniform bool useSharpRim;
+ uniform vec2 fullSize;
+ uniform vec2 invFullSize;      // = 1.0 / fullSize, hoisted out of the per-pixel divisions below
+ uniform vec4 radii;            // per-corner radius: top-left, top-right, bottom-right, bottom-left
+@@ -553,16 +555,40 @@ void main() {
+     vec2 uvG = uv + offsetG + domeUV;
+     vec2 uvB = uv + offsetB + domeUV;
+
+-#ifdef HYPRGLASS_FEATURE_LENS_EDGE
+-    if (chromaticAberration > 0.001 && inRim) {
++    if (useSharpRim) {
++        // The flat face transmits only the undistorted frosted backdrop.
++        float depth = max(-bevelSdf, 0.0);
++        if (depth < bezelWidthPx) {
++#ifdef HYPRGLASS_FEATURE_CONTOUR
++            vec2 outward = contourOutward;
+ #else
+-    if (chromaticAberration > 0.001 && edgeProximity > 0.01) {
++            vec2 outward = sdfOutwardNormal(uv);
+ #endif
+-        color.r = sampleBlurred(uvR).r;
+-        color.g = sampleBlurred(uvG).g;
+-        color.b = sampleBlurred(uvB).b;
++            float t = depth / bezelWidthPx;
++            float rim = 1.0 - smoothstep(0.0, 1.0, t);
++            float sharpWeight = 1.0 - smoothstep(0.0, 0.70, t);
++            float travel = min(2.0 * bezelWidthPx * refractionStrength, 52.0);
++            vec2 displaced = uv + outward * invFullSize * travel * rim;
++            vec2 coord = clamp(toTexUV(toSampleBoxUV(displaced)), vec2(0.0), vec2(1.0));
++            vec4 detail = texture(sharpBackdrop, coord);
++            // Padding at the monitor edge may be transparent.
++            vec2 validUV = mix(uv, displaced, detail.a);
++            color = mix(sampleBlurred(validUV).rgb, detail.rgb / max(detail.a, 0.001), sharpWeight * detail.a);
++        } else {
++            color = sampleBlurred(uv).rgb;
++        }
+     } else {
+-        color = sampleBlurred(uvG).rgb;
++#ifdef HYPRGLASS_FEATURE_LENS_EDGE
++        if (chromaticAberration > 0.001 && inRim) {
++#else
++        if (chromaticAberration > 0.001 && edgeProximity > 0.01) {
++#endif
++            color.r = sampleBlurred(uvR).r;
++            color.g = sampleBlurred(uvG).g;
++            color.b = sampleBlurred(uvB).b;
++        } else {
++            color = sampleBlurred(uvG).rgb;
++        }
+     }
+
+ #ifdef HYPRGLASS_FEATURE_FROST
