@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from surfaceloom import catalog, editor, theme
 from surfaceloom.adapters.ghostty import GhosttyAdapter
+from surfaceloom.adapters.hyprglass import BUILD_VERSION
 from surfaceloom.adapters.omarchy import OmarchyShellAdapter
 from surfaceloom.adapters.hyprland import BEGIN, HyprlandAdapter
 from surfaceloom.adapters.qtengine import QtEngineAdapter
@@ -25,15 +26,15 @@ class HyprlandProfileTest(unittest.TestCase):
                 plan = editor.plan_theme((adapter, qt), item.colors, item.appearance)
                 edit, = plan.edits
                 self.assertEqual(edit.path, path)
-                self.assertIn(b'variant = "acrylic"', edit.after)
+                self.assertIn(b'variant = "kawase"', edit.after)
                 self.assertIn(b'style = "gnomed"', edit.after)
                 self.assertNotIn(b'spring =', edit.after)
-                self.assertIn(b'bevel_angle = 315', edit.after)
+                self.assertIn(b'bevel_strength = 0, specular_strength = 0', edit.after)
                 self.assertIn(b'popups = { enabled = true, preset = "surfaceloom-menu"', edit.after)
                 self.assertIn(b'windows = { live_resample_fps = 0 }', edit.after)
                 self.assertIn(b'layers = { enabled = true, live_resample_fps = 0', edit.after)
                 self.assertNotIn(b'force_live_resample', edit.after)
-                self.assertIn(b'refraction = 38, bulb = 32', edit.after)
+                self.assertNotIn(b'bulb =', edit.after)
                 self.assertIn(b'surfaceloom-glass-preview', edit.after)
                 self.assertNotIn(b'dolphin', edit.after)
                 self.assertEqual(path.read_bytes(), edit.before)
@@ -48,15 +49,36 @@ class HyprlandProfileTest(unittest.TestCase):
             plugin.touch()
             compositor = HyprlandAdapter(Path(directory) / "hyprland.lua", plugin)
             for version, shaders, active, expected in (
-                ("1.2.0", "ready", True, False), ("1.2.0-sl1", "failed", True, False),
-                ("1.2.0-sl1", "pending", True, True), ("1.2.0-sl1", "ready", True, True),
-                ("1.2.0-sl1", "ready", False, False),
+                ("1.2.0-sl2", "ready", True, False), (BUILD_VERSION, "failed", True, False),
+                (BUILD_VERSION, "pending", True, True), (BUILD_VERSION, "ready", True, True),
+                (BUILD_VERSION, "ready", False, False),
             ):
                 status = json.dumps(dict(version=version, shaders=shaders, active=active))
                 with self.subTest(version=version, shaders=shaders, active=active), patch(
                     "subprocess.check_output", side_effect=["", status]
                 ):
                     self.assertEqual(compositor.verify_active({"window-acrylic-opacity": 0.75}), expected)
+
+    def test_depth_glass_presets_preserve_external_plugin_and_native_fallback(self):
+        item, = catalog.themes()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "hyprland.lua"
+            path.write_text("-- existing config\n")
+            opacity = {"window-acrylic-opacity": item.appearance["window-acrylic-opacity"]}
+            with patch("surfaceloom.adapters.hyprland.subprocess.run") as verify:
+                verify.return_value.returncode = 0
+                native = HyprlandAdapter(path).plan_appearance({}, opacity).after
+                private = HyprlandAdapter(path, path.parent / "hyprglass.so").plan_appearance({}, opacity).after
+            self.assertIn(b"hl.plugin.load(glassPath)", private)
+            for config in (private, native):
+                self.assertNotIn(b"edge_thickness_px", config)
+                self.assertNotIn(b"blur_iterations", config)
+                self.assertIn(b'fresnel_reflection = 0', config)
+                self.assertIn(b'variant = "kawase", size = 4, passes = 2', config)
+                self.assertIn(b'hg.preset("surfaceloom-menu", { inherits = "surfaceloom", xray = true })', config)
+                self.assertIn(b'"omarchy-dock"', config)
+                self.assertIn(b'blur_popups = true, ignore_alpha = 0.32, xray = true', config)
+                self.assertIn(b'mask_mode = "contour"', config)
 
     def test_native_client_blur_and_menu_mask_restore_together(self):
         item, = catalog.themes()

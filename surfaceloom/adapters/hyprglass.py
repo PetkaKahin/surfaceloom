@@ -15,7 +15,7 @@ from ..theme import replace_file, xdg_home
 
 HYPRLAND_COMMIT = "11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947"
 PLUGIN_COMMIT = "56714382e7ee6a46826bc8586f6d68b662c60c8a"
-BUILD_VERSION = "1.2.0-sl1"
+BUILD_VERSION = "1.2.0-sl3"
 REPOSITORY = "https://github.com/hyprnux/hyprglass.git"
 
 
