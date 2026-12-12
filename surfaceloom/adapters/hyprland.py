@@ -90,31 +90,37 @@ class HyprlandAdapter:
                     'end',
                 ))
             lines.extend((
-                'local focus = { colors = { "rgb(e1ccff)", "rgb(9272bb)", "rgb(493952)" }, angle = 90 }',
-                'local idle = { colors = { "rgba(98929ca8)", "rgba(39363e99)" }, angle = 90 }',
+                'local focus = "rgba(9783ab78)"',
+                'local idle = "rgba(756f7a55)"',
                 'hl.config({ general = { col = { active_border = focus, inactive_border = idle } },',
                 '  group = { col = { border_active = focus, border_inactive = idle } },',
                 '  decoration = { shadow = { color = "rgba(00000050)" }, blur = {',
                 '    enabled = true, variant = "acrylic", size = 8, passes = 3, popups = true,',
                 '    ignore_opacity = true, xray = false, brightness = 0.94, acrylic = { refraction = 38, bulb = 32,',
                 '    clarity = 0.025, aberration = 0.018, tint = "rgba(16171c38)" } } } })',
-                'local menus = { "omarchy-menu", "omarchy-clipboard", "omarchy-emojis", "omarchy-bar", "omarchy-dock" }',
+                'local menus = { "omarchy-menu", "omarchy-clipboard", "omarchy-emojis", "omarchy-bar", "omarchy-dock",'
+                '  "omarchy-keyboard-panel", "omarchy-network-qr", "omarchy-dock-apps", "omarchy-image-selector" }',
                 'for _, ns in ipairs(menus) do',
                 '  hl.layer_rule({ name = "surfaceloom-" .. ns, match = { namespace = "^" .. ns .. "$" },',
                 '    blur = true, blur_popups = true, ignore_alpha = 0.32, xray = false })',
                 'end',
                 'local hg = hl.plugin.hyprglass',
                 'if hg and hg.preset and hg.layer then',
-                '  hg.preset("surfaceloom", { blur_strength = 1.65, blur_iterations = 3,',
+                '  hg.preset("surfaceloom", { blur_strength = 0.62, blur_iterations = 2,',
                 '    brightness = 1.18, adaptive_dim = 0.06, contrast = 1.0, saturation = 1.0,',
-                '    edge_height = 18, edge_thickness_px = 22, refraction_strength = 0.7,',
+                '    edge_height = 38, edge_thickness_px = 17, refraction_strength = 1.3, fresnel_reflection = 0.35,',
+                '    bevel_strength = 0.52, bevel_size = 1.0, bevel_angle = 315, bevel_shadow = 0.55,',
+                '    focus_light = 0.34, focus_light_color = 0xcbb2f4ff, specular_angle = 315,',
                 '    chromatic_aberration = 0.08, tint_color = 0x16171c38 })',
+                '  hg.preset("surfaceloom-menu", { inherits = "surfaceloom", blur_strength = 0.5,',
+                '    edge_height = 26, edge_thickness_px = 10, focus_light = 0 })',
                 '  hl.window_rule({ name = "surfaceloom-terminal-glass",',
                 r'    match = { class = [[^(com\.mitchellh\.ghostty|org\.surfaceloom\.Glass|kitty|Alacritty|foot)$]] },',
                 '    tag = "+hyprglass_preset_surfaceloom" })',
-                '  hg.config({ layers = { enabled = true, popups = { enabled = true, preset = "surfaceloom" } } })',
+                '  hg.config({ layers = { enabled = true, popups = { enabled = true, preset = "surfaceloom-menu",'
+                '    mask_mode = "contour", mask_threshold = 0.24 } } })',
                 '  for _, ns in ipairs(menus) do',
-                '    hg.layer(ns, { preset = "surfaceloom", mask_mode = "contour", mask_threshold = 0.32 })',
+                '    hg.layer(ns, { preset = "surfaceloom-menu", mask_mode = "contour", mask_threshold = 0.32 })',
                 '  end',
                 'end',
                 'hl.window_rule({ name = "surfaceloom-glass-preview", match = { class = [[^org\\.surfaceloom\\.Glass$]] },',
@@ -124,30 +130,37 @@ class HyprlandAdapter:
 
         if any(field in values for field in ("window-open-ms", "window-close-ms", "layer-fade-ms")):
             lines.extend((
+                'hl.curve("surfaceloomSpring", { type = "spring", mass = 1, stiffness = 330, damping = 28 })',
                 'hl.curve("surfaceloomOpen", { type = "bezier", points = {{0.16, 1}, {0.30, 1}} })',
                 'hl.curve("surfaceloomClose", { type = "bezier", points = {{0.4, 0}, {0.85, 0.6}} })',
             ))
         if values.get("layer-fade-ms", 0) > 0:
             lines.append('hl.layer_rule({ name = "surfaceloom-menu-motion", '
-                         'match = { namespace = "^(omarchy-menu|omarchy-emojis|omarchy-clipboard)$" }, '
-                         'no_anim = false, animation = "popin 96%" })')
+                         'match = { namespace = "^(omarchy-menu|omarchy-emojis|omarchy-clipboard|omarchy-keyboard-panel|omarchy-dock-apps|omarchy-image-selector)$" }, '
+                         'no_anim = false, animation = "popin 88%" })')
         for field, leaf, curve, style in (
-            ("window-open-ms", "windowsIn", "Open", "popin 91%"),
+            ("window-open-ms", "windowsIn", "Open", "popin 82%"),
             ("window-open-ms", "fadeIn", "Open", None),
             ("window-open-ms", "border", "Open", None),
-            ("window-close-ms", "windowsOut", "Close", "popin 95%"),
+            ("window-close-ms", "windowsOut", "Close", "popin 89%"),
             ("window-close-ms", "fadeOut", "Close", None),
-            ("layer-fade-ms", "layersIn", "Open", "popin 96%"),
-            ("layer-fade-ms", "layersOut", "Close", "popin 98%"),
+            ("layer-fade-ms", "layersIn", "Open", "popin 88%"),
+            ("layer-fade-ms", "layersOut", "Close", "popin 93%"),
             ("layer-fade-ms", "fadeLayersIn", "Open", None),
             ("layer-fade-ms", "fadeLayersOut", "Close", None),
+            ("layer-fade-ms", "fadePopupsIn", "Open", None),
+            ("layer-fade-ms", "fadePopupsOut", "Close", None),
         ):
             if field not in values:
                 continue
             duration = values[field]
             args = f'leaf = "{leaf}", enabled = {str(duration > 0).lower()}'
             if duration:
-                args += f', speed = {duration / 100:g}, bezier = "surfaceloom{curve}"'
+                args += f', speed = {duration / 100:g}'
+                if leaf in ("windowsIn", "layersIn"):
+                    args += ', spring = "surfaceloomSpring"'
+                else:
+                    args += f', bezier = "surfaceloom{curve}"'
                 if style:
                     args += f', style = "{style}"'
             lines.append(f"hl.animation({{ {args} }})")

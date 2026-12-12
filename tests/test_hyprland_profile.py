@@ -25,7 +25,10 @@ class HyprlandProfileTest(unittest.TestCase):
                 edit, = plan.edits
                 self.assertEqual(edit.path, path)
                 self.assertIn(b'variant = "acrylic"', edit.after)
-                self.assertIn(b'popin 91%', edit.after)
+                self.assertIn(b'popin 82%', edit.after)
+                self.assertIn(b'spring = "surfaceloomSpring"', edit.after)
+                self.assertIn(b'bevel_angle = 315', edit.after)
+                self.assertIn(b'popups = { enabled = true, preset = "surfaceloom-menu"', edit.after)
                 self.assertIn(b'refraction = 38, bulb = 32', edit.after)
                 self.assertIn(b'surfaceloom-glass-preview', edit.after)
                 self.assertNotIn(b'dolphin', edit.after)

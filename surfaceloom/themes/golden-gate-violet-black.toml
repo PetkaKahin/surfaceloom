@@ -4,14 +4,14 @@ name = "Golden Gate · Violet Black"
 
 [appearance]
 window-radius = 20
-window-border-width = 2
+window-border-width = 1
 window-acrylic-opacity = 0.56
 window-open-ms = 280
 window-close-ms = 165
 layer-fade-ms = 175
 menu-scrim-opacity = 0.16
-menu-opacity = 0.65
-popup-opacity = 0.65
+menu-opacity = 0.48
+popup-opacity = 0.48
 
 [terminal]
 background = "#17181C"
@@ -23,5 +23,5 @@ background = "#191A20"
 background = "#191A20"
 
 [description]
-en = "Frosted Ghostty and Omarchy menus. The focused window has a pale violet upper edge and a deep plum lower edge."
-ru = "Матовое стекло в Ghostty и меню Omarchy. У активного окна светло-сиреневая верхняя кромка и тёмно-сливовая нижняя."
+en = "Dark glass in Ghostty and Omarchy menus, with a refractive rim, a violet focus highlight and a spring on opening."
+ru = "Тёмное стекло в Ghostty и меню Omarchy. Кромка преломляет фон, при фокусе появляется сиреневый блик, при открытии — мягкая пружина."

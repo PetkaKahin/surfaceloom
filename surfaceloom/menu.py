@@ -8,6 +8,9 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
+from queue import Empty, SimpleQueue
 from datetime import datetime
 from pathlib import Path
 from textwrap import wrap
@@ -220,10 +223,8 @@ class Menu:
                            detail=detail, show_codes=False) == 0:
                 build_hint = ()
                 if build_glass:
-                    self.view.start(self.text("glass_build"))
-                    self.screen.refresh()
                     try:
-                        hyprglass.prepare(plugin)
+                        self.prepare_glass(plugin)
                     except (OSError, ValueError, subprocess.SubprocessError):
                         build_hint = ("glass_fallback",)
                 theme.apply_theme(preview.edits, item.name)
@@ -234,6 +235,28 @@ class Menu:
                 self.applied_theme(self.text("theme_applied").format(name=item.name),
                                    glass_opacity if not hints else None,
                                    *(self.text(hint) for hint in hints))
+
+    def prepare_glass(self, plugin: Path):
+        stages = SimpleQueue()
+        start = time.monotonic()
+        stage = "glass_download"
+        frame = 0
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            task = worker.submit(hyprglass.prepare, plugin, stages.put)
+            while not task.done():
+                try:
+                    while True:
+                        stage = stages.get_nowait()
+                except Empty:
+                    pass
+                elapsed = int(time.monotonic() - start)
+                self.view.start(self.text("glass_build"))
+                spinner = "◐◓◑◒"[frame % 4]
+                self.view.put(self.view.top, 0, f"{spinner}  {self.text(stage)}  {elapsed // 60}:{elapsed % 60:02}")
+                self.screen.refresh()
+                frame += 1
+                wait((task,), timeout=0.15)
+            task.result()
 
     def applied_theme(self, title, glass_opacity, *messages):
         if glass_opacity is None or not shutil.which("ghostty"):
