@@ -3,7 +3,7 @@
 import subprocess
 from dataclasses import dataclass
 
-from . import catalog, theme
+from . import adapters, catalog, theme
 from .adapters.hyprland import HyprlandAdapter
 from .adapters.base import Adapter, AppearanceAdapter
 
@@ -79,11 +79,23 @@ def refresh(targets: tuple[Adapter, ...]) -> tuple[str, ...]:
     for target in targets:
         if target.reload_command:
             try:
-                subprocess.run(target.reload_command, check=True, timeout=3,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                continue
+                result = subprocess.run(target.reload_command, check=True, timeout=3,
+                                        capture_output=True, text=True)
+                if isinstance(target, HyprlandAdapter):
+                    errors = subprocess.check_output(["hyprctl", "configerrors"], text=True, timeout=3)
+                    if result.stdout.strip() == "ok" and not errors.strip():
+                        continue
+                else:
+                    continue
             except (OSError, subprocess.SubprocessError):
                 pass
         if target.reload_hint:
             hints.add(target.reload_hint)
     return tuple(sorted(hints))
+
+
+def refresh_restored(edits: tuple[theme.Edit, ...]) -> tuple[str, ...]:
+    paths = {edit.path for edit in edits if edit.before != edit.after}
+    if not paths:
+        return ()
+    return refresh(tuple(target for target in adapters.discover() if target.path in paths))

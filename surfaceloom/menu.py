@@ -332,11 +332,12 @@ class Menu:
         options = [(self.text(target.label), ()) for target in targets]
         if batches:
             options.insert(0, (self.text("theme_history"), ()))
-        if not options:
-            self.notice(self.text("empty"))
-            return
-        choice = self.choose(self.text("history"), options) if len(options) > 1 else 0
+        options.append((self.text("restore_initial"), ()))
+        choice = self.choose(self.text("history"), options)
         if choice is None:
+            return
+        if choice == len(options) - 1:
+            self.restore_initial(all_entries)
             return
         if batches and choice == 0:
             self.restore_theme(all_entries, batches, targets)
@@ -372,14 +373,27 @@ class Menu:
 
     def restore_theme(self, entries, batches, targets):
         active = {target.path: target for target in targets}
-        batches = list(reversed(batches))
+        first_applies = {}
+        for record in batches:
+            if record["action"] == "apply":
+                first_applies.setdefault(record["theme_name"], record["id"])
+        originals = set(first_applies.values())
+        batches = sorted(batches, key=lambda record: (record["id"] not in originals, -record["id"]))
         options = []
         for record in batches:
-            label = self.text(f"before_theme_{record['action']}").format(name=record["theme_name"])
+            if record["action"] == "rollback" and record["theme_name"] == theme.INITIAL_SETTINGS:
+                key = "before_restore_initial"
+            else:
+                key = "before_first_theme_apply" if record["id"] in originals else f"before_theme_{record['action']}"
+            label = self.text(key).format(name=record["theme_name"])
             stamp = datetime.fromisoformat(record["at"]).astimezone().strftime("%Y-%m-%d %H:%M")
             options.append((f"{label} · {stamp}", ()))
+        options.append((self.text("restore_initial"), ()))
         choice = self.choose(self.text("theme_history"), options)
         if choice is None:
+            return
+        if choice == len(batches):
+            self.restore_initial(entries)
             return
         batch = batches[choice]
         edits = theme.theme_rollback_plan(batch["id"], entries)
@@ -388,19 +402,27 @@ class Menu:
             return
         before = []
         after = []
-        live_targets = []
         for edit in edits:
             target = adapters.for_snapshot(edit, active)
             if target:
                 before.extend(target.colors(edit.before))
                 after.extend(target.colors(edit.after))
-                if edit.before != edit.after and edit.path in active:
-                    live_targets.append(target)
         options = [(self.text(key), ()) for key in ("restore", "cancel")]
         colors = tuple(dict.fromkeys(before)), tuple(dict.fromkeys(after))
         if self.choose(batch["theme_name"], options, preview=colors) == 0:
             theme.rollback_theme(batch["id"], edits)
-            self.notice(self.text("theme_restored"), *(self.text(hint) for hint in editor.refresh(tuple(live_targets))))
+            self.notice(self.text("theme_restored"), *(self.text(hint) for hint in editor.refresh_restored(edits)))
+
+    def restore_initial(self, entries):
+        edits = theme.initial_rollback_plan(entries)
+        if not edits:
+            self.notice(self.text("theme_already_restored"))
+            return
+        options = [(self.text(key), ()) for key in ("restore", "cancel")]
+        detail = self.text("restore_initial_detail")
+        if self.choose(self.text("restore_initial"), options, selected=1, detail=detail) == 0:
+            theme.rollback_initial(edits)
+            self.notice(self.text("theme_restored"), *(self.text(hint) for hint in editor.refresh_restored(edits)))
 
     def saved_notice(self, message: str, target: Adapter):
         messages = [self.text(message)]

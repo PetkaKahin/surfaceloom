@@ -295,12 +295,27 @@ def rollback(
 def theme_rollback_plan(
     version: int, entries: tuple[sqlite3.Row, ...], *, before: bool = True
 ) -> tuple[Edit, ...]:
+    batch = [row for row in entries if row["batch_id"] == version]
+    if not batch:
+        return ()
+
+    destinations = {
+        row["path"]: snapshot(row).before if before else snapshot(row).after for row in batch
+    }
+    batch_paths = set(destinations)
+    if batch[0]["action"] == "apply":
+        # A reapply can introduce components the selected version did not edit.
+        # Restore those files to their state before their first subsequent change.
+        later = [row for row in entries if row["id"] > batch[-1]["id"]]
+        paths = {row["path"] for row in later
+                 if row["action"] == "apply" and row["theme_name"] == batch[0]["theme_name"]}
+        for row in later:
+            if row["path"] in paths and row["path"] not in destinations:
+                destinations[row["path"]] = snapshot(row).before
+
     latest = {row["path"]: snapshot(row).after for row in entries}
-    selected = (snapshot(row) for row in entries if row["batch_id"] == version)
-    return tuple(
-        Edit(edit.path, latest[str(edit.path)], edit.before if before else edit.after)
-        for edit in selected
-    )
+    return tuple(Edit(Path(path), latest[path], content) for path, content in destinations.items()
+                 if path in batch_paths or latest[path] != content)
 
 
 def rollback_theme(version: int, preview: tuple[Edit, ...], *, before: bool = True) -> bool:
@@ -311,3 +326,34 @@ def rollback_theme(version: int, preview: tuple[Edit, ...], *, before: bool = Tr
             raise ValueError("Theme history changed while it was being previewed")
         name = next(row["theme_name"] for row in entries if row["batch_id"] == version)
         return commit_edits(database, edits, "rollback", version, name)
+
+
+INITIAL_SETTINGS = "Initial settings"
+
+
+def initial_rollback_plan(entries: tuple[sqlite3.Row, ...]) -> tuple[Edit, ...]:
+    originals = {}
+    latest = {}
+    for row in entries:
+        edit = snapshot(row)
+        originals.setdefault(edit.path, edit.before)
+        latest[edit.path] = edit.after
+
+    edits = []
+    for path, original in originals.items():
+        current = read_scheme(path)
+        if current == original:
+            continue
+        if current != latest[path]:
+            raise ValueError(f"Theme file changed outside SurfaceLoom: {path}")
+        edits.append(Edit(path, current, original))
+    return tuple(edits)
+
+
+def rollback_initial(preview: tuple[Edit, ...]) -> bool:
+    with locked_history() as database:
+        entries = tuple(database.execute("SELECT * FROM changes ORDER BY id"))
+        edits = initial_rollback_plan(entries)
+        if edits != preview:
+            raise ValueError("Theme history changed while it was being previewed")
+        return commit_edits(database, edits, "rollback", name=INITIAL_SETTINGS)

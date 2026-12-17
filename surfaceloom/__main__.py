@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import adapters, editor, menu, profile, theme
+from .i18n import Translations
 from .presentation import color_change, swatches
 
 
@@ -76,10 +77,13 @@ def main() -> int:
                 before = args.version is None or args.before
                 preview = theme.theme_rollback_plan(version, entries, before=before)
                 changed = theme.rollback_theme(version, preview, before=before)
-                if changed:
-                    paths = {edit.path for edit in preview if edit.before != edit.after}
-                    editor.refresh(tuple(target for target in adapters.discover() if target.path in paths))
                 print(f"Restored {selected['theme_name']}." if changed else "Already at this version.")
+                if changed:
+                    hints = editor.refresh_restored(preview)
+                    if hints:
+                        translations = Translations()
+                        for hint in hints:
+                            print(translations.text(hint), file=sys.stderr)
                 return 0
             edit = theme.rollback(args.version, before=args.before)
             targets = {target.path: target for target in adapters.discover()}
